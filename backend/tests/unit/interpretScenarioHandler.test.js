@@ -1,0 +1,371 @@
+/**
+ * Unit tests for interpretScenarioHandler
+ *
+ * Validates: RF-04, Req-4, Req-15
+ */
+
+'use strict';
+
+// ── Mocks ──────────────────────────────────────────────────────────────────
+
+jest.mock('../../src/lib/bedrockClient');
+jest.mock('../../src/lib/dynamodbClient');
+jest.mock('../../src/handlers/calculateMarginHandler');
+jest.mock('../../src/config/env', () => ({
+  getConfig: () => ({
+    bedrockModelId: 'anthropic.claude-3-haiku-20240307-v1:0',
+    dynamodbTableName: 'marginwise-products-dev',
+    dynamodbScenariosTable: 'marginwise-scenarios-dev',
+    dynamodbConfigTable: 'marginwise-config-dev',
+    awsRegion: 'us-east-1',
+    frontendUrl: 'http://localhost:3000',
+    rentabilityThresholdSafe: 40,
+    rentabilityThresholdCaution: 20,
+    logLevel: 'info',
+    environment: 'dev'
+  })
+}));
+
+const bedrockClient = require('../../src/lib/bedrockClient');
+const { createDynamoDBClient } = require('../../src/lib/dynamodbClient');
+const { handler: calculateMargin } = require('../../src/handlers/calculateMarginHandler');
+const { handler, parseBody, validateExtractedParameters, buildCalculateMarginBody } = require('../../src/handlers/interpretScenarioHandler');
+
+// ── Fixtures ───────────────────────────────────────────────────────────────
+
+const MOCK_CONFIG = {};
+
+const BASE_RESULT = {
+  base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+  scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: 32.5 },
+  classification: 'profitable_reduced_margin',
+  delta: { profitPerUnit: -500, marginPoints: -13.5 },
+  formulaVersion: '1.0'
+};
+
+const MOCK_INTERPRETATION = {
+  intent: 'simulate_discount',
+  extractedParameters: { productId: 'cafe_mediano', discountPercent: 20 },
+  confidence: 0.94,
+  clarificationNeeded: false,
+  clarificationPrompts: []
+};
+
+const MOCK_EXPLANATION = {
+  explanation: 'Applying a 20% discount reduces your margin by 13.5 percentage points.',
+  recommendation: 'Proceed with caution.',
+  sentiment: 'neutral'
+};
+
+const MOCK_PRODUCTS = [
+  { productId: 'cafe_mediano', name: 'Café Mediano' },
+  { productId: 'medialuna', name: 'Medialuna' }
+];
+
+function makeEvent(body) {
+  return { body: typeof body === 'string' ? body : JSON.stringify(body) };
+}
+
+function makeContext(id = 'test-request-id') {
+  return { awsRequestId: id };
+}
+
+// ── parseBody ──────────────────────────────────────────────────────────────
+
+describe('parseBody', () => {
+  test('returns error when body is missing', () => {
+    expect(parseBody({})).toMatchObject({ error: expect.any(String), code: 'MISSING_BODY' });
+  });
+
+  test('returns error when body is not valid JSON', () => {
+    expect(parseBody({ body: 'not-json' })).toMatchObject({ code: 'INVALID_JSON' });
+  });
+
+  test('returns error when query is missing', () => {
+    expect(parseBody({ body: JSON.stringify({}) })).toMatchObject({ code: 'MISSING_QUERY' });
+  });
+
+  test('returns error when query is empty string', () => {
+    expect(parseBody({ body: JSON.stringify({ query: '   ' }) })).toMatchObject({ code: 'MISSING_QUERY' });
+  });
+
+  test('returns trimmed query and context on success', () => {
+    const result = parseBody({ body: JSON.stringify({ query: '  hello  ', context: 'ctx' }) });
+    expect(result).toEqual({ query: 'hello', context: 'ctx' });
+  });
+
+  test('defaults context to empty string when absent', () => {
+    const result = parseBody({ body: JSON.stringify({ query: 'hello' }) });
+    expect(result.context).toBe('');
+  });
+});
+
+// ── validateExtractedParameters ────────────────────────────────────────────
+
+describe('validateExtractedParameters', () => {
+  test('valid when all parameters are in range', () => {
+    expect(validateExtractedParameters({ discountPercent: 20, commissionPercent: 5, targetMarginPercent: 40 })).toEqual({ valid: true, errors: [] });
+  });
+
+  test('invalid discountPercent below 0', () => {
+    const r = validateExtractedParameters({ discountPercent: -1 });
+    expect(r.valid).toBe(false);
+    expect(r.errors.length).toBeGreaterThan(0);
+  });
+
+  test('invalid discountPercent above 100', () => {
+    const r = validateExtractedParameters({ discountPercent: 101 });
+    expect(r.valid).toBe(false);
+  });
+
+  test('invalid commissionPercent above 100', () => {
+    const r = validateExtractedParameters({ commissionPercent: 150 });
+    expect(r.valid).toBe(false);
+  });
+
+  test('invalid targetMarginPercent as non-number', () => {
+    const r = validateExtractedParameters({ targetMarginPercent: 'high' });
+    expect(r.valid).toBe(false);
+  });
+
+  test('valid when no constrained parameters are present', () => {
+    expect(validateExtractedParameters({ productId: 'x' })).toEqual({ valid: true, errors: [] });
+  });
+});
+
+// ── buildCalculateMarginBody ───────────────────────────────────────────────
+
+describe('buildCalculateMarginBody', () => {
+  test('maps simulate_discount to simple_discount', () => {
+    const body = buildCalculateMarginBody({
+      intent: 'simulate_discount',
+      extractedParameters: { productId: 'cafe_mediano', discountPercent: 15 }
+    });
+    expect(body.promotionType).toBe('simple_discount');
+    expect(body.discountPercent).toBe(15);
+    expect(body.productId).toBe('cafe_mediano');
+  });
+
+  test('maps simulate_promotion_2x1 to 2x1', () => {
+    const body = buildCalculateMarginBody({
+      intent: 'simulate_promotion_2x1',
+      extractedParameters: { productId: 'medialuna' }
+    });
+    expect(body.promotionType).toBe('2x1');
+  });
+
+  test('maps find_target_price to target_margin', () => {
+    const body = buildCalculateMarginBody({
+      intent: 'find_target_price',
+      extractedParameters: { productId: 'cortado', targetMarginPercent: 50 }
+    });
+    expect(body.promotionType).toBe('target_margin');
+    expect(body.targetMarginPercent).toBe(50);
+  });
+
+  test('maps simulate_commission_change with no promotionType', () => {
+    const body = buildCalculateMarginBody({
+      intent: 'simulate_commission_change',
+      extractedParameters: { productId: 'cafe_mediano', commissionPercent: 10 }
+    });
+    expect(body.promotionType).toBeUndefined();
+    expect(body.commissionPercent).toBe(10);
+  });
+});
+
+// ── handler ────────────────────────────────────────────────────────────────
+
+describe('handler', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    // Default: bedrockClient initializes successfully
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+
+    // Default: interpretQuery returns a confident, valid interpretation
+    bedrockClient.interpretQuery.mockResolvedValue(MOCK_INTERPRETATION);
+
+    // Default: explainResult returns an explanation
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+
+    // Default: calculateMargin returns a valid result
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(BASE_RESULT)
+    });
+
+    // Default: DynamoDB list returns demo products
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  // ── 400 validations ──────────────────────────────────────────────────────
+
+  test('returns 400 when body is missing', async () => {
+    const res = await handler({}, makeContext());
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).code).toBe('MISSING_BODY');
+  });
+
+  test('returns 400 when query is empty', async () => {
+    const res = await handler(makeEvent({ query: '' }), makeContext());
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).code).toBe('MISSING_QUERY');
+  });
+
+  // ── 503 when Bedrock fails ───────────────────────────────────────────────
+
+  test('returns 503 when initializeBedrockClient throws', async () => {
+    bedrockClient.initializeBedrockClient.mockImplementation(() => {
+      throw new Error('Init failed');
+    });
+
+    const res = await handler(makeEvent({ query: 'discount 20%' }), makeContext());
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body).code).toBe('BEDROCK_UNAVAILABLE');
+  });
+
+  test('returns 503 when interpretQuery throws a service error', async () => {
+    const err = new Error('Throttled');
+    err.code = 'THROTTLED';
+    err.statusCode = 503;
+    bedrockClient.interpretQuery.mockRejectedValue(err);
+
+    const res = await handler(makeEvent({ query: 'discount 20%' }), makeContext());
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body).code).toBe('BEDROCK_UNAVAILABLE');
+  });
+
+  test('returns 503 when interpretQuery throws any error', async () => {
+    bedrockClient.interpretQuery.mockRejectedValue(new Error('Unexpected'));
+
+    const res = await handler(makeEvent({ query: 'discount 20%' }), makeContext());
+    expect(res.statusCode).toBe(503);
+  });
+
+  // ── Clarification needed ─────────────────────────────────────────────────
+
+  test('returns clarification response when confidence is below threshold', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...MOCK_INTERPRETATION,
+      confidence: 0.70,
+      clarificationNeeded: false
+    });
+
+    const res = await handler(makeEvent({ query: 'maybe discount?' }), makeContext());
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.interpretation.clarificationNeeded).toBe(true);
+    expect(body.availableProducts).toBeInstanceOf(Array);
+  });
+
+  test('returns clarification when clarificationNeeded is true in Bedrock response', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...MOCK_INTERPRETATION,
+      confidence: 0.95,
+      clarificationNeeded: true
+    });
+
+    const res = await handler(makeEvent({ query: 'do something' }), makeContext());
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.interpretation.clarificationNeeded).toBe(true);
+  });
+
+  test('returns clarification when intent is not in allowed list', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...MOCK_INTERPRETATION,
+      intent: 'unknown_intent',
+      confidence: 0.95,
+      clarificationNeeded: false
+    });
+
+    const res = await handler(makeEvent({ query: 'do something strange' }), makeContext());
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.interpretation.clarificationNeeded).toBe(true);
+  });
+
+  test('falls back to demo products when DynamoDB fails during clarification', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...MOCK_INTERPRETATION,
+      confidence: 0.70
+    });
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockRejectedValue(new Error('DB down'))
+    });
+
+    const res = await handler(makeEvent({ query: 'maybe?' }), makeContext());
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    // Should still return available products (demo fallback)
+    expect(body.availableProducts).toBeInstanceOf(Array);
+    expect(body.availableProducts.length).toBeGreaterThan(0);
+  });
+
+  // ── Parameter validation ─────────────────────────────────────────────────
+
+  test('returns 400 when extracted discountPercent is out of range', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...MOCK_INTERPRETATION,
+      extractedParameters: { productId: 'cafe_mediano', discountPercent: 150 }
+    });
+
+    const res = await handler(makeEvent({ query: 'huge discount' }), makeContext());
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).code).toBe('INVALID_EXTRACTED_PARAMETERS');
+  });
+
+  // ── Successful flow ──────────────────────────────────────────────────────
+
+  test('returns 200 with interpretation, result, and explanation on success', async () => {
+    const res = await handler(
+      makeEvent({ query: 'What if I apply a 20% discount to café mediano?', context: '' }),
+      makeContext()
+    );
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.interpretation.intent).toBe('simulate_discount');
+    expect(body.interpretation.clarificationNeeded).toBe(false);
+    expect(body.result).toEqual(BASE_RESULT);
+    expect(body.explanation).toEqual(MOCK_EXPLANATION);
+  });
+
+  test('returns 200 without explanation when explainResult fails', async () => {
+    bedrockClient.explainResult.mockRejectedValue(new Error('Explain failed'));
+
+    const res = await handler(makeEvent({ query: 'discount 20%' }), makeContext());
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.result).toEqual(BASE_RESULT);
+    expect(body.explanation).toBeUndefined();
+  });
+
+  test('propagates non-200 responses from calculateMargin', async () => {
+    calculateMargin.mockResolvedValue({
+      statusCode: 404,
+      headers: {},
+      body: JSON.stringify({ error: true, code: 'PRODUCT_NOT_FOUND', message: 'Not found' })
+    });
+
+    const res = await handler(makeEvent({ query: 'discount 20%' }), makeContext());
+    expect(res.statusCode).toBe(404);
+    expect(JSON.parse(res.body).code).toBe('PRODUCT_NOT_FOUND');
+  });
+
+  test('passes context string to interpretQuery', async () => {
+    await handler(
+      makeEvent({ query: 'same discount', context: 'last product was medialuna' }),
+      makeContext()
+    );
+
+    expect(bedrockClient.interpretQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      'same discount',
+      expect.objectContaining({ context: 'last product was medialuna' })
+    );
+  });
+});

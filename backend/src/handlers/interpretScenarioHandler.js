@@ -34,6 +34,7 @@ const {
   BEDROCK_CONFIDENCE_THRESHOLD,
   DEMO_PRODUCTS
 } = require('../config/constants');
+const { logError, logWarn, logInfo } = require('../lib/errorHandler');
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -193,13 +194,7 @@ async function fetchProductListForClarification(requestId) {
     const dbClient = createDynamoDBClient();
     return await dbClient.listProducts('all');
   } catch (err) {
-    console.warn(JSON.stringify({
-      level: 'warn',
-      handler: 'interpretScenarioHandler',
-      event: 'dynamodb_fallback',
-      message: 'Using demo products for clarification (DynamoDB unavailable)',
-      requestId
-    }));
+    logWarn('interpretScenarioHandler', 'dynamodb_fallback', requestId, 'DYNAMODB_UNAVAILABLE');
     return DEMO_PRODUCTS;
   }
 }
@@ -216,12 +211,7 @@ async function fetchProductListForClarification(requestId) {
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'interpretScenarioHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('interpretScenarioHandler', 'request_received', requestId);
 
   // ── 1. Parse and validate the request body ────────────────────────────────
   const parsed = parseBody(event);
@@ -249,13 +239,7 @@ async function handler(event, context) {
   try {
     bedrockClient = initializeBedrockClient(config);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'interpretScenarioHandler',
-      event: 'bedrock_init_failed',
-      code: (err && err.code) || 'BEDROCK_INIT_ERROR',
-      requestId
-    }));
+    logError(err, 'interpretScenarioHandler', requestId, 'bedrock_init_failed');
 
     return response(503, {
       error: true,
@@ -279,13 +263,7 @@ async function handler(event, context) {
       err.code === 'THROTTLED' ||
       err.code === 'BEDROCK_ERROR';
 
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'interpretScenarioHandler',
-      event: 'interpret_query_failed',
-      code: (err && err.code) || 'INTERPRET_ERROR',
-      requestId
-    }));
+    logError(err, 'interpretScenarioHandler', requestId, 'interpret_query_failed');
 
     if (isServiceError) {
       return response(503, {
@@ -313,14 +291,10 @@ async function handler(event, context) {
   if (needsClarification) {
     const products = await fetchProductListForClarification(requestId);
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'interpretScenarioHandler',
-      event: 'clarification_needed',
+    logInfo('interpretScenarioHandler', 'clarification_needed', requestId, {
       intentAllowed,
-      confidenceSufficient,
-      requestId
-    }));
+      confidenceSufficient
+    });
 
     return response(200, {
       interpretation: {
@@ -362,13 +336,7 @@ async function handler(event, context) {
   try {
     calcResponse = await calculateMargin(calcEvent, calcContext);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'interpretScenarioHandler',
-      event: 'calculation_failed',
-      code: 'CALCULATION_ERROR',
-      requestId
-    }));
+    logError(err, 'interpretScenarioHandler', requestId, 'calculation_failed');
 
     return response(500, {
       error: true,
@@ -393,25 +361,14 @@ async function handler(event, context) {
     });
   } catch (err) {
     // Explanation is optional — log the failure but do not fail the request
-    console.warn(JSON.stringify({
-      level: 'warn',
-      handler: 'interpretScenarioHandler',
-      event: 'explain_result_failed',
-      code: (err && err.code) || 'EXPLAIN_ERROR',
-      message: 'Result explanation unavailable; returning result without explanation',
-      requestId
-    }));
+    logWarn('interpretScenarioHandler', 'explain_result_failed', requestId, (err && err.code) || 'EXPLAIN_ERROR');
   }
 
   // ── 9. Return full response ───────────────────────────────────────────────
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'interpretScenarioHandler',
-    event: 'request_complete',
+  logInfo('interpretScenarioHandler', 'request_complete', requestId, {
     intent: interpretation.intent,
-    hasExplanation: explanation !== null,
-    requestId
-  }));
+    hasExplanation: explanation !== null
+  });
 
   const responseBody = {
     interpretation: {

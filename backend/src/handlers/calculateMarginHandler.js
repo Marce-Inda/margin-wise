@@ -38,6 +38,7 @@ const {
 const { classifyRentability } = require('../lib/rentabilityClassifier');
 const { createResultContract } = require('../lib/formatters');
 const { DEFAULT_RENTABILITY_THRESHOLDS, ALLOWED_PROMOTION_TYPES } = require('../config/constants');
+const { logError, logInfo, DynamoDBError } = require('../lib/errorHandler');
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -203,12 +204,7 @@ function buildBaseOnlyResult(product, thresholds) {
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'calculateMarginHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('calculateMarginHandler', 'request_received', requestId);
 
   // ── 1. Parse body ─────────────────────────────────────────────────────────
   const parsed = parseBody(event);
@@ -226,12 +222,7 @@ async function handler(event, context) {
   // ── 2. Validate scenario-specific inputs ──────────────────────────────────
   const inputErrors = validateScenarioInputs(body);
   if (inputErrors) {
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'calculateMarginHandler',
-      event: 'validation_failed',
-      requestId
-    }));
+    logInfo('calculateMarginHandler', 'validation_failed', requestId);
 
     return response(400, {
       error: true,
@@ -255,13 +246,17 @@ async function handler(event, context) {
       });
     }
 
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'calculateMarginHandler',
-      event: 'dynamodb_error',
-      code: (err && err.code) || 'UNKNOWN_ERROR',
-      requestId
-    }));
+    // DynamoDBError instances (service unavailable, capacity, timeouts) → 503
+    if (err instanceof DynamoDBError || (err && (err.name === 'DynamoDBError' || err.code === 'DYNAMODB_ERROR' || err.code === 'DYNAMODB_UNAVAILABLE'))) {
+      logError(err, 'calculateMarginHandler', requestId, 'dynamodb_error');
+      return response(503, {
+        error: true,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Database temporarily unavailable. Please try again later.'
+      });
+    }
+
+    logError(err, 'calculateMarginHandler', requestId, 'dynamodb_error');
 
     return response(500, {
       error: true,
@@ -320,13 +315,7 @@ async function handler(event, context) {
     }
 
   } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'calculateMarginHandler',
-      event: 'calculation_error',
-      code: 'CALCULATION_ERROR',
-      requestId
-    }));
+    logError(err, 'calculateMarginHandler', requestId, 'calculation_error');
 
     return response(500, {
       error: true,
@@ -336,13 +325,9 @@ async function handler(event, context) {
   }
 
   // ── 6. Return result ──────────────────────────────────────────────────────
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'calculateMarginHandler',
-    event: 'calculation_complete',
-    promotionType: promotionType || 'base_only',
-    requestId
-  }));
+  logInfo('calculateMarginHandler', 'calculation_complete', requestId, {
+    promotionType: promotionType || 'base_only'
+  });
 
   return response(200, result);
 }

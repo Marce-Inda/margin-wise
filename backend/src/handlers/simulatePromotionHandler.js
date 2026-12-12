@@ -36,6 +36,7 @@ const { classifyRentability } = require('../lib/rentabilityClassifier');
 const { createResultContract } = require('../lib/formatters');
 const Decimal = require('decimal.js');
 const { DEFAULT_RENTABILITY_THRESHOLDS } = require('../config/constants');
+const { logError, logInfo, DynamoDBError } = require('../lib/errorHandler');
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -296,12 +297,7 @@ function simulateCommissionChange(product, newCommissionPercent, newCommissionFi
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'simulatePromotionHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('simulatePromotionHandler', 'request_received', requestId);
 
   // ── 1. Parse body ─────────────────────────────────────────────────────────
   const parsed = parseBody(event);
@@ -336,13 +332,7 @@ async function handler(event, context) {
     // ── 2x1 Promotion ─────────────────────────────────────────────────────
     const inputErrors = validate2x1Input(body);
     if (inputErrors) {
-      console.log(JSON.stringify({
-        level: 'info',
-        handler: 'simulatePromotionHandler',
-        event: 'validation_failed',
-        promotionType: '2x1',
-        requestId
-      }));
+      logInfo('simulatePromotionHandler', 'validation_failed', requestId, { promotionType: '2x1' });
 
       return response(400, {
         error: true,
@@ -366,14 +356,7 @@ async function handler(event, context) {
         });
       }
 
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'dynamodb_error',
-        promotionType: '2x1',
-        code: (err && err.code) || 'UNKNOWN_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'dynamodb_error_2x1');
 
       return response(503, {
         error: true,
@@ -387,14 +370,7 @@ async function handler(event, context) {
     try {
       result = simulate2x1Promotion(product, thresholds, classifyRentability);
     } catch (err) {
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'calculation_error',
-        promotionType: '2x1',
-        code: 'CALCULATION_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'calculation_error_2x1');
 
       return response(500, {
         error: true,
@@ -403,13 +379,7 @@ async function handler(event, context) {
       });
     }
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'simulatePromotionHandler',
-      event: 'calculation_complete',
-      promotionType: '2x1',
-      requestId
-    }));
+    logInfo('simulatePromotionHandler', 'calculation_complete', requestId, { promotionType: '2x1' });
 
     return response(200, result);
 
@@ -417,13 +387,7 @@ async function handler(event, context) {
     // ── Combo Promotion ───────────────────────────────────────────────────
     const inputErrors = validateComboInput(body);
     if (inputErrors) {
-      console.log(JSON.stringify({
-        level: 'info',
-        handler: 'simulatePromotionHandler',
-        event: 'validation_failed',
-        promotionType: 'combo',
-        requestId
-      }));
+      logInfo('simulatePromotionHandler', 'validation_failed', requestId, { promotionType: 'combo' });
 
       return response(400, {
         error: true,
@@ -444,14 +408,7 @@ async function handler(event, context) {
           products.push(product);
         } catch (err) {
           if (err && err.code === 'PRODUCT_NOT_FOUND') {
-            console.log(JSON.stringify({
-              level: 'info',
-              handler: 'simulatePromotionHandler',
-              event: 'product_not_found',
-              promotionType: 'combo',
-              productId,
-              requestId
-            }));
+          logInfo('simulatePromotionHandler', 'product_not_found', requestId, { promotionType: 'combo' });
 
             return response(404, {
               error: true,
@@ -464,14 +421,7 @@ async function handler(event, context) {
         }
       }
     } catch (err) {
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'dynamodb_error',
-        promotionType: 'combo',
-        code: (err && err.code) || 'UNKNOWN_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'dynamodb_error_combo');
 
       return response(503, {
         error: true,
@@ -486,14 +436,7 @@ async function handler(event, context) {
       const comboDiscountPercent = body.comboDiscountPercent || 0;
       result = simulateCombo(products, body.quantities, comboDiscountPercent, thresholds, classifyRentability);
     } catch (err) {
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'calculation_error',
-        promotionType: 'combo',
-        code: 'CALCULATION_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'calculation_error_combo');
 
       return response(500, {
         error: true,
@@ -502,13 +445,7 @@ async function handler(event, context) {
       });
     }
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'simulatePromotionHandler',
-      event: 'calculation_complete',
-      promotionType: 'combo',
-      requestId
-    }));
+    logInfo('simulatePromotionHandler', 'calculation_complete', requestId, { promotionType: 'combo' });
 
     return response(200, result);
 
@@ -516,13 +453,7 @@ async function handler(event, context) {
     // ── Commission Change ─────────────────────────────────────────────────
     const inputErrors = validateCommissionChangeInput(body);
     if (inputErrors) {
-      console.log(JSON.stringify({
-        level: 'info',
-        handler: 'simulatePromotionHandler',
-        event: 'validation_failed',
-        promotionType: 'commission_change',
-        requestId
-      }));
+      logInfo('simulatePromotionHandler', 'validation_failed', requestId, { promotionType: 'commission_change' });
 
       return response(400, {
         error: true,
@@ -546,14 +477,7 @@ async function handler(event, context) {
         });
       }
 
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'dynamodb_error',
-        promotionType: 'commission_change',
-        code: (err && err.code) || 'UNKNOWN_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'dynamodb_error_commission_change');
 
       return response(503, {
         error: true,
@@ -572,14 +496,7 @@ async function handler(event, context) {
         thresholds
       );
     } catch (err) {
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'simulatePromotionHandler',
-        event: 'calculation_error',
-        promotionType: 'commission_change',
-        code: 'CALCULATION_ERROR',
-        requestId
-      }));
+      logError(err, 'simulatePromotionHandler', requestId, 'calculation_error_commission_change');
 
       return response(500, {
         error: true,
@@ -588,13 +505,7 @@ async function handler(event, context) {
       });
     }
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'simulatePromotionHandler',
-      event: 'calculation_complete',
-      promotionType: 'commission_change',
-      requestId
-    }));
+    logInfo('simulatePromotionHandler', 'calculation_complete', requestId, { promotionType: 'commission_change' });
 
     return response(200, result);
 

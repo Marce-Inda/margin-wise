@@ -24,6 +24,7 @@
 
 const { initializeBedrockClient, explainResult } = require('../lib/bedrockClient');
 const { validateResultContract } = require('../lib/formatters');
+const { logError, logInfo } = require('../lib/errorHandler');
 
 /** Maximum length for the explanation text (Req-16). */
 const MAX_EXPLANATION_LENGTH = 1000;
@@ -120,12 +121,7 @@ function truncate(text, maxLength) {
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'explainResultHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('explainResultHandler', 'request_received', requestId);
 
   // ── 1. Parse body ─────────────────────────────────────────────────────────
   const parsed = parseBody(event);
@@ -141,12 +137,7 @@ async function handler(event, context) {
   // ── 2. Validate Result_Contract structure ─────────────────────────────────
   const { valid, errors: contractErrors } = validateResultContract(result);
   if (!valid) {
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'explainResultHandler',
-      event: 'invalid_result_contract',
-      requestId
-    }));
+    logInfo('explainResultHandler', 'invalid_result_contract', requestId);
 
     return response(400, {
       error: 'INVALID_RESULT_CONTRACT',
@@ -169,13 +160,7 @@ async function handler(event, context) {
   try {
     bedrockClient = initializeBedrockClient(config);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'explainResultHandler',
-      event: 'bedrock_init_failed',
-      code: (err && err.code) || 'BEDROCK_INIT_ERROR',
-      requestId
-    }));
+    logError(err, 'explainResultHandler', requestId, 'bedrock_init_failed');
 
     return response(503, {
       error: 'BEDROCK_UNAVAILABLE',
@@ -188,13 +173,7 @@ async function handler(event, context) {
   try {
     explanation = await explainResult(bedrockClient, result, { tone, requestId, config });
   } catch (err) {
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'explainResultHandler',
-      event: 'explain_result_failed',
-      code: (err && err.code) || 'EXPLAIN_ERROR',
-      requestId
-    }));
+    logError(err, 'explainResultHandler', requestId, 'explain_result_failed');
 
     return response(503, {
       error: 'BEDROCK_UNAVAILABLE',
@@ -205,13 +184,9 @@ async function handler(event, context) {
   // ── 6. Enforce explanation length cap (Req-16) ────────────────────────────
   const truncatedExplanation = truncate(explanation.explanation, MAX_EXPLANATION_LENGTH);
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'explainResultHandler',
-    event: 'request_complete',
-    truncated: truncatedExplanation.length < explanation.explanation.length,
-    requestId
-  }));
+  logInfo('explainResultHandler', 'request_complete', requestId, {
+    truncated: truncatedExplanation.length < explanation.explanation.length
+  });
 
   return response(200, {
     explanation: truncatedExplanation,

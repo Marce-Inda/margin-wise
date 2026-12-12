@@ -19,6 +19,7 @@
 
 const { createDynamoDBClient } = require('../lib/dynamodbClient');
 const { validateProduct, validateProductId } = require('../lib/validation');
+const { logError, logInfo } = require('../lib/errorHandler');
 
 /**
  * Convert a product name to a URL-safe kebab-case productId.
@@ -75,12 +76,7 @@ function response(statusCode, body) {
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'createProductHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('createProductHandler', 'request_received', requestId);
 
   // ── 1. Parse request body ─────────────────────────────────────────────────
   if (!event.body) {
@@ -114,12 +110,7 @@ async function handler(event, context) {
   // ── 3. Validate the full product payload ──────────────────────────────────
   const validation = validateProduct(body);
   if (!validation.valid) {
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'createProductHandler',
-      event: 'validation_failed',
-      requestId
-    }));
+    logInfo('createProductHandler', 'validation_failed', requestId);
 
     return response(400, {
       error: true,
@@ -145,12 +136,7 @@ async function handler(event, context) {
     const dbClient = createDynamoDBClient();
     const created = await dbClient.createProduct(body);
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'createProductHandler',
-      event: 'product_created',
-      requestId
-    }));
+    logInfo('createProductHandler', 'product_created', requestId);
 
     return response(201, { product: created });
 
@@ -175,13 +161,7 @@ async function handler(event, context) {
     }
 
     // ── 8. Unexpected errors → 500 ────────────────────────────────────────────
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'createProductHandler',
-      event: 'unexpected_error',
-      code: (err && err.code) || 'UNKNOWN_ERROR',
-      requestId
-    }));
+    logError(err, 'createProductHandler', requestId, 'unexpected_error');
 
     return response(500, {
       error: true,

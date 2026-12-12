@@ -16,6 +16,7 @@
 const { createDynamoDBClient } = require('../lib/dynamodbClient');
 const { calculateMarginForProduct } = require('../lib/pricingEngine');
 const { DEMO_PRODUCTS } = require('../config/constants');
+const { logError, logInfo } = require('../lib/errorHandler');
 
 // Error codes that indicate the database is temporarily unreachable.
 // These trigger the fallback path instead of a hard error.
@@ -48,13 +49,8 @@ function computeFields(product) {
     };
   } catch (err) {
     // Structured log — no pricing data, only the product id and reason.
-    console.warn(JSON.stringify({
-      level: 'warn',
-      handler: 'listProductsHandler',
-      event: 'computeFields_skipped',
-      productId: product.productId,
-      reason: err.message
-    }));
+    const { logWarn } = require('../lib/errorHandler');
+    logWarn('listProductsHandler', 'computeFields_skipped', 'unknown', (err && err.code) || 'COMPUTE_ERROR');
     return null;
   }
 }
@@ -131,12 +127,7 @@ function response(statusCode, body) {
 async function handler(event, context) {
   const requestId = (context && context.awsRequestId) || 'local';
 
-  console.log(JSON.stringify({
-    level: 'info',
-    handler: 'listProductsHandler',
-    event: 'request_received',
-    requestId
-  }));
+  logInfo('listProductsHandler', 'request_received', requestId);
 
   // ── 1. Parse and validate filter ─────────────────────────────────────────
   const parsed = parseFilter(event);
@@ -156,14 +147,10 @@ async function handler(event, context) {
 
     const enriched = enrichProducts(products);
 
-    console.log(JSON.stringify({
-      level: 'info',
-      handler: 'listProductsHandler',
-      event: 'products_listed',
+    logInfo('listProductsHandler', 'products_listed', requestId, {
       count: enriched.length,
-      filter,
-      requestId
-    }));
+      filter
+    });
 
     return response(200, {
       products: enriched,
@@ -176,13 +163,9 @@ async function handler(event, context) {
     const code = (err && err.code) || 'UNKNOWN_ERROR';
 
     if (FALLBACK_CODES.has(code)) {
-      console.error(JSON.stringify({
-        level: 'error',
-        handler: 'listProductsHandler',
-        event: 'dynamodb_unavailable_fallback',
-        code,
-        requestId
-      }));
+      // Use a plain error object with the DynamoDB code for logError
+      const dbErr = { code, statusCode: 503 };
+      logError(dbErr, 'listProductsHandler', requestId, 'dynamodb_unavailable_fallback');
 
       // Apply the requested filter to the in-memory demo products.
       let fallbackProducts = DEMO_PRODUCTS;
@@ -204,13 +187,7 @@ async function handler(event, context) {
     }
 
     // ── 4. Unexpected errors → 500 ────────────────────────────────────────
-    console.error(JSON.stringify({
-      level: 'error',
-      handler: 'listProductsHandler',
-      event: 'unexpected_error',
-      code,
-      requestId
-    }));
+    logError(err, 'listProductsHandler', requestId, 'unexpected_error');
 
     return response(500, {
       error: true,
