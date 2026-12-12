@@ -95,7 +95,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Cache products in memory for 60 seconds (optional optimization)
   - _Requirements: RF-01, Req-17_
 
-- [ ] 4.2 Create `backend/template.yaml` - AWS SAM template for infrastructure
+- [x] 4.2 Create `backend/template.yaml` - AWS SAM template for infrastructure
   - Define DynamoDB table: `marginwise-products-mvp` with productId as partition key
   - Define DynamoDB table: `marginwise-scenarios-mvp` with scenarioId as partition key
   - Define DynamoDB table: `marginwise-config-mvp` for thresholds and config
@@ -107,7 +107,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 5. Implement Bedrock Integration
 
-- [ ] 5.1 Create `src/lib/bedrockClient.js` for Bedrock API calls
+- [x] 5.1 Create `src/lib/bedrockClient.js` for Bedrock API calls
   - Implement `interpretQuery(query, context)` - send to Bedrock with system prompt
   - Implement `explainResult(result, options)` - generate natural language explanation
   - Implement `callBedrock(systemPrompt, userMessage)` - base API call with retry logic
@@ -117,7 +117,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Log performance metrics to CloudWatch
   - _Requirements: RF-04, RF-10, Req-11, Req-15, Req-16_
 
-- [ ] 5.2 Create system prompts for Bedrock integration
+- [x] 5.2 Create system prompts for Bedrock integration
   - Create interpretQuery prompt: Extract intent, productId, discountPercent, etc.
   - Create explainResult prompt: Explain margin, profit delta, provide recommendation
   - Define allowed intent types and validation rules

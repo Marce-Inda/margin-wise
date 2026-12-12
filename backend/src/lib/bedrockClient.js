@@ -12,32 +12,22 @@
  * - CloudWatch performance metrics logging
  * - Request tracing with X-Request-ID headers
  * 
+ * System prompts are defined in ./prompts.js to keep this file focused on
+ * API mechanics. Import INTERPRET_QUERY_SYSTEM_PROMPT and
+ * EXPLAIN_RESULT_SYSTEM_PROMPT from there for Bedrock calls.
+ * 
  * Requirements: RF-04, RF-10, Req-11, Req-15, Req-16
  */
 
 const { BedrockRuntimeClient, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
-
-/**
- * Allowed intent types extracted from natural language queries
- */
-const ALLOWED_INTENTS = [
-  'simulate_discount',
-  'simulate_commission_change',
-  'simulate_promotion',
-  'simulate_target_margin',
-  'unknown'
-];
-
-/**
- * Allowed promotion types
- */
-const ALLOWED_PROMOTION_TYPES = [
-  'percentage_discount',
-  'fixed_discount',
-  '2x1',
-  'combo',
-  null
-];
+const {
+  ALLOWED_INTENTS,
+  ALLOWED_PROMOTION_TYPES,
+  CONFIDENCE_THRESHOLD,
+  INTERPRET_QUERY_SYSTEM_PROMPT,
+  EXPLAIN_RESULT_SYSTEM_PROMPT,
+  PROMPT_VERSION
+} = require('./prompts');
 
 /**
  * Sentiment classification options
@@ -47,11 +37,6 @@ const ALLOWED_SENTIMENTS = [
   'neutral',
   'negative'
 ];
-
-/**
- * Confidence threshold for auto-proceeding without clarification
- */
-const CONFIDENCE_THRESHOLD = 0.80;
 
 /**
  * Timeout for Bedrock API calls (30 seconds)
@@ -145,15 +130,28 @@ async function callBedrock(client, modelId, systemPrompt, userMessage, requestId
       const bedrockPromise = client.send(command);
       const response = await Promise.race([bedrockPromise, timeoutPromise]);
 
-      // Parse response
-      const responseBody = JSON.parse(
-        response.body instanceof ArrayBuffer
-          ? Buffer.from(response.body).toString('utf-8')
-          : response.body.toString('utf-8')
-      );
+      // Parse response — handle ArrayBuffer, TypedArray (Uint8Array), Buffer, and string
+      let rawBodyText;
+      if (response.body instanceof ArrayBuffer) {
+        rawBodyText = Buffer.from(response.body).toString('utf-8');
+      } else if (ArrayBuffer.isView(response.body)) {
+        // Covers Uint8Array and other typed array views
+        rawBodyText = Buffer.from(response.body.buffer, response.body.byteOffset, response.body.byteLength).toString('utf-8');
+      } else {
+        rawBodyText = response.body.toString('utf-8');
+      }
 
-      // Extract text from Claude response
-      const responseText = responseBody.content?.[0]?.text || '';
+      let responseBody;
+      try {
+        responseBody = JSON.parse(rawBodyText);
+      } catch (parseErr) {
+        const error = new Error(`Failed to parse Bedrock response as JSON: ${parseErr.message}`);
+        error.code = 'RESPONSE_PARSE_ERROR';
+        throw error;
+      }
+
+      // Extract text from Claude response (fall back to raw string if no Claude envelope)
+      const responseText = responseBody.content?.[0]?.text ?? rawBodyText;
 
       // Log performance metrics
       const latencyMs = Date.now() - startTime;
@@ -180,12 +178,20 @@ async function callBedrock(client, modelId, systemPrompt, userMessage, requestId
                              error.statusCode === 404;
 
       const isTimeout = error.code === 'BEDROCK_TIMEOUT';
+      const isParseError = error.code === 'RESPONSE_PARSE_ERROR';
       
       const isTransient = isThrottled || isTimeout;
 
       // Determine error response
       let errorResponse;
-      if (isModelNotFound) {
+      if (isParseError) {
+        errorResponse = {
+          code: 'RESPONSE_PARSE_ERROR',
+          message: error.message,
+          statusCode: 502,
+          shouldRetry: false
+        };
+      } else if (isModelNotFound) {
         errorResponse = {
           code: 'BEDROCK_MODEL_NOT_FOUND',
           message: `Bedrock model "${modelId}" not found or not accessible`,
@@ -432,40 +438,10 @@ async function interpretQuery(client, query, options = {}) {
 
   const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
 
-  // Create system prompt for interpretation
-  const systemPrompt = `You are an expert assistant for a pricing and promotion simulator for small businesses.
-
-Your task is to interpret user queries about price simulations and extract structured scenario parameters.
-
-For each user query, extract the following information as a JSON object:
-{
-  "intent": one of ["simulate_discount", "simulate_commission_change", "simulate_promotion", "simulate_target_margin", "unknown"],
-  "extractedParameters": {
-    "productId": "product identifier if mentioned, or null",
-    "discountPercent": number 0-100 if percentage discount mentioned, or null,
-    "discountFixed": number >= 0 if fixed currency discount mentioned, or null,
-    "commissionPercent": number 0-100 if commission change mentioned, or null,
-    "targetMarginPercent": number 0-100 if target margin mentioned, or null,
-    "promotionType": one of ["percentage_discount", "fixed_discount", "2x1", "combo", null]
-  },
-  "confidence": number 0-1 indicating your confidence in the interpretation,
-  "clarificationNeeded": boolean - true if you need more information from the user,
-  "clarificationPrompts": array of strings with specific questions to ask the user (empty if no clarification needed)
-}
-
-IMPORTANT RULES:
-1. If confidence is >= 0.80, set clarificationNeeded to false
-2. If confidence is < 0.80, set clarificationNeeded to true with specific questions
-3. Always return valid JSON only, no other text
-4. For missing optional parameters, use null
-5. Validate numbers are in correct ranges
-
-Example responses:
-- User: "What if I apply a 20% discount to the medium coffee?"
-  Response: {"intent":"simulate_discount","extractedParameters":{"productId":"cafe_mediano","discountPercent":20,"promotionType":"percentage_discount"},"confidence":0.95,"clarificationNeeded":false,"clarificationPrompts":[]}
-
-- User: "What about a promotion?"
-  Response: {"intent":"unknown","extractedParameters":{},"confidence":0.3,"clarificationNeeded":true,"clarificationPrompts":["Which product?","What type of promotion (discount percentage, 2x1, combo)?","How much discount or what are the terms?"]}`;
+  // System prompt is maintained in ./prompts.js (INTERPRET_QUERY_SYSTEM_PROMPT).
+  // See prompts.js for full schema, examples, and versioning guidance.
+  // Current prompt version: see PROMPT_VERSION in prompts.js.
+  const systemPrompt = INTERPRET_QUERY_SYSTEM_PROMPT;
 
   const userMessage = context 
     ? `Previous context: ${context}\n\nNew query: ${query}`
@@ -541,31 +517,10 @@ async function explainResult(client, result, options = {}) {
 
   const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
 
-  // Create system prompt for explanation
-  const systemPrompt = `You are a friendly financial advisor for a small business pricing simulator.
-
-Your task is to explain pricing simulation results in clear, everyday language.
-
-Format your response as a JSON object:
-{
-  "explanation": "explanation text",
-  "recommendation": "actionable recommendation",
-  "sentiment": one of ["positive", "neutral", "negative"]
-}
-
-IMPORTANT RULES:
-1. Explanation should be 2-3 sentences explaining the numbers
-2. Recommendation should be 1-2 sentences with actionable guidance
-3. Sentiment should reflect profitability: "positive" if profitable and good margin, "neutral" if profitable but reduced, "negative" if unprofitable
-4. Always return valid JSON only, no other text
-5. Do NOT modify or change the calculated values
-6. Include a disclaimer about other business factors
-
-Tone: ${tone === 'casual' ? 'Friendly and conversational' : 'Professional and straightforward'}
-
-Example:
-Input: {"base":{"marginPercent":46},"scenario":{"marginPercent":32.5},"classification":"profitable_reduced_margin","delta":{"marginPoints":-13.5}}
-Output: {"explanation":"This 20% discount reduces your margin from 46% to 32.5%, a drop of 13.5 percentage points. At this price, you'll still be profitable, but your profit per unit will be lower.","recommendation":"This scenario is viable if volume increases enough to offset the lower margin. Monitor sales closely.","sentiment":"neutral"}`;
+  // System prompt is maintained in ./prompts.js (EXPLAIN_RESULT_SYSTEM_PROMPT).
+  // See prompts.js for full schema, examples, tone guidance, and versioning.
+  // Current prompt version: see PROMPT_VERSION in prompts.js.
+  const systemPrompt = EXPLAIN_RESULT_SYSTEM_PROMPT;
 
   const userMessage = `Please explain this pricing simulation result:\n\n${JSON.stringify(result, null, 2)}`;
 
@@ -658,12 +613,15 @@ module.exports = {
   validateExplainResultResponse,
   parseJSONResponse,
   logPerformanceMetric,
-  
-  // Constants for external use
+
+  // Re-exported from ./prompts.js for callers that import from bedrockClient
   ALLOWED_INTENTS,
   ALLOWED_PROMOTION_TYPES,
-  ALLOWED_SENTIMENTS,
   CONFIDENCE_THRESHOLD,
+  PROMPT_VERSION,
+
+  // Local constants
+  ALLOWED_SENTIMENTS,
   BEDROCK_TIMEOUT_MS,
   RETRY_CONFIG
 };

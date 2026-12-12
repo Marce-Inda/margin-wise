@@ -20,24 +20,24 @@ Parameters:
       - staging
       - prod
     Description: Deployment environment name
-  
+
   BedrockModelId:
     Type: String
-    Default: claude-3-haiku
+    Default: anthropic.claude-3-haiku-20240307-v1:0
     Description: Amazon Bedrock model ID for natural language processing
-  
+
   FrontendUrl:
     Type: String
     Default: http://localhost:3000
     Description: Frontend application URL for CORS configuration
-  
+
   RentabilityThresholdSafe:
     Type: Number
     Default: 40
     MinValue: 0
     MaxValue: 100
     Description: Safe rentability threshold (margin % >= this is profitable)
-  
+
   RentabilityThresholdCaution:
     Type: Number
     Default: 20
@@ -57,46 +57,75 @@ Globals:
         FRONTEND_URL: !Ref FrontendUrl
         RENTABILITY_THRESHOLD_SAFE: !Ref RentabilityThresholdSafe
         RENTABILITY_THRESHOLD_CAUTION: !Ref RentabilityThresholdCaution
-        DYNAMODB_PRODUCTS_TABLE: !Ref ProductsTable
-        DYNAMODB_SCENARIOS_TABLE: !Ref ScenariosTable
-        DYNAMODB_CONFIG_TABLE: !Ref ConfigTable
-        LOG_GROUP: !Ref LambdaLogGroup
-    Layers:
-      - !Ref DependenciesLayer
+        DYNAMODB_TABLE_NAME: marginwise-products-mvp
+        DYNAMODB_PRODUCTS_TABLE: marginwise-products-mvp
+        DYNAMODB_SCENARIOS_TABLE: marginwise-scenarios-mvp
+        DYNAMODB_CONFIG_TABLE: marginwise-config-mvp
 
 Resources:
   # =========================================================================
-  # Layers
+  # Lambda Layer (shared dependencies)
   # =========================================================================
-  
+
   DependenciesLayer:
     Type: AWS::Serverless::LayerVersion
     Properties:
-      LayerName: marginwise-dependencies
+      LayerName: !Sub 'marginwise-dependencies-${Environment}'
       Description: Shared dependencies for Lambda functions (decimal.js, aws-sdk)
-      ContentUri: .
+      ContentUri: layer/
       CompatibleRuntimes:
         - nodejs18.x
       RetentionPolicy: Delete
 
   # =========================================================================
-  # CloudWatch Log Group
+  # CloudWatch Log Groups (one per function for least-privilege)
   # =========================================================================
-  
-  LambdaLogGroup:
+
+  ListProductsLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/lambda/marginwise-mvp
+      LogGroupName: !Sub '/aws/lambda/marginwise-list-products-${Environment}'
+      RetentionInDays: 30
+
+  CreateProductLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/marginwise-create-product-${Environment}'
+      RetentionInDays: 30
+
+  CalculateMarginLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/marginwise-calculate-margin-${Environment}'
+      RetentionInDays: 30
+
+  SimulatePromotionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/marginwise-simulate-promotion-${Environment}'
+      RetentionInDays: 30
+
+  InterpretScenarioLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/marginwise-interpret-scenario-${Environment}'
+      RetentionInDays: 30
+
+  ExplainResultLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/marginwise-explain-result-${Environment}'
       RetentionInDays: 30
 
   # =========================================================================
   # DynamoDB Tables
   # =========================================================================
-  
+
   ProductsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub 'marginwise-products-${Environment}'
+      # Fixed MVP table name as required by task spec
+      TableName: marginwise-products-mvp
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: productId
@@ -104,8 +133,6 @@ Resources:
       KeySchema:
         - AttributeName: productId
           KeyType: HASH
-      StreamSpecification:
-        StreamViewType: NEW_AND_OLD_IMAGES
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -115,22 +142,18 @@ Resources:
   ScenariosTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub 'marginwise-scenarios-${Environment}'
+      # Fixed MVP table name as required by task spec
+      TableName: marginwise-scenarios-mvp
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: scenarioId
           AttributeType: S
-        - AttributeName: timestamp
-          AttributeType: N
       KeySchema:
         - AttributeName: scenarioId
           KeyType: HASH
-        - AttributeName: timestamp
-          KeyType: RANGE
-      StreamSpecification:
-        StreamViewType: NEW_AND_OLD_IMAGES
+      # TTL: 30-day automatic expiration (expiresAt attribute stores Unix epoch seconds)
       TimeToLiveSpecification:
-        AttributeName: expiryTime
+        AttributeName: expiresAt
         Enabled: true
       Tags:
         - Key: Environment
@@ -141,7 +164,8 @@ Resources:
   ConfigTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub 'marginwise-config-${Environment}'
+      # Fixed MVP table name as required by task spec
+      TableName: marginwise-config-mvp
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: configKey
@@ -156,13 +180,21 @@ Resources:
           Value: MarginWise
 
   # =========================================================================
-  # IAM Roles
+  # IAM Roles — least-privilege per function group
+  #
+  # Group A (ReadOnly):   listProducts, calculateMargin, simulatePromotion
+  #   → DynamoDB:GetItem, Query, Scan on ProductsTable only
+  # Group B (Write):      createProduct
+  #   → DynamoDB:PutItem on ProductsTable only
+  # Group C (Bedrock):    interpretScenario, explainResult
+  #   → bedrock:InvokeModel on specific model + DynamoDB read on ProductsTable
   # =========================================================================
-  
-  LambdaExecutionRole:
+
+  # --- Group A: read-only access to products table ---
+  ReadProductsRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub 'marginwise-lambda-role-${Environment}'
+      RoleName: !Sub 'marginwise-read-products-${Environment}'
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -170,174 +202,119 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
       Policies:
-        - PolicyName: DynamoDBAccess
+        - PolicyName: DynamoDBReadProducts
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Effect: Allow
+              - Sid: ReadProductsCatalog
+                Effect: Allow
                 Action:
                   - dynamodb:GetItem
                   - dynamodb:Query
                   - dynamodb:Scan
-                  - dynamodb:PutItem
-                  - dynamodb:UpdateItem
-                Resource:
-                  - !GetAtt ProductsTable.Arn
-                  - !GetAtt ScenariosTable.Arn
-                  - !GetAtt ConfigTable.Arn
-        - PolicyName: BedrockAccess
+                Resource: !GetAtt ProductsTable.Arn
+        - PolicyName: CloudWatchLogsReadProducts
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Effect: Allow
-                Action:
-                  - bedrock:InvokeModel
-                Resource:
-                  - !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/*'
-        - PolicyName: CloudWatchLogs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
+              - Sid: AllowOwnLogGroup
+                Effect: Allow
                 Action:
                   - logs:CreateLogGroup
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !GetAtt LambdaLogGroup.Arn
-        - PolicyName: BedrockRetry
+                Resource:
+                  - !GetAtt ListProductsLogGroup.Arn
+                  - !GetAtt CalculateMarginLogGroup.Arn
+                  - !GetAtt SimulatePromotionLogGroup.Arn
+
+  # --- Group B: write access to products table ---
+  WriteProductsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'marginwise-write-products-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DynamoDBWriteProducts
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Effect: Allow
+              - Sid: WriteProductsCatalog
+                Effect: Allow
                 Action:
-                  - bedrock:*
-                Resource: '*'
-                Condition:
-                  StringEquals:
-                    bedrock:RetryAttempts:
-                      - '0'
-                      - '1'
-                      - '2'
+                  - dynamodb:PutItem
+                Resource: !GetAtt ProductsTable.Arn
+        - PolicyName: CloudWatchLogsWriteProducts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: AllowOwnLogGroup
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt CreateProductLogGroup.Arn
 
-  # =========================================================================
-  # Lambda Functions
-  # =========================================================================
-  
-  ListProductsFunction:
-    Type: AWS::Serverless::Function
+  # --- Group C: Bedrock + read products ---
+  BedrockRole:
+    Type: AWS::IAM::Role
     Properties:
-      FunctionName: !Sub 'marginwise-list-products-${Environment}'
-      CodeUri: src/handlers/listProductsHandler.js
-      Handler: listProductsHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: List all products from the catalog
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/products
-            Method: GET
-      Layers:
-        - !Ref DependenciesLayer
-
-  CreateProductFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub 'marginwise-create-product-${Environment}'
-      CodeUri: src/handlers/createProductHandler.js
-      Handler: createProductHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: Create a new product in the catalog
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/products
-            Method: POST
-      Layers:
-        - !Ref DependenciesLayer
-
-  CalculateMarginFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub 'marginwise-calculate-margin-${Environment}'
-      CodeUri: src/handlers/calculateMarginHandler.js
-      Handler: calculateMarginHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: Calculate margin for a product at current or proposed price
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/margin/calculate
-            Method: POST
-      Layers:
-        - !Ref DependenciesLayer
-
-  SimulatePromotionFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub 'marginwise-simulate-promotion-${Environment}'
-      CodeUri: src/handlers/simulatePromotionHandler.js
-      Handler: simulatePromotionHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: Simulate promotion scenarios (2x1, combo, discount)
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/scenarios/promotion
-            Method: POST
-      Layers:
-        - !Ref DependenciesLayer
-
-  InterpretScenarioFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub 'marginwise-interpret-scenario-${Environment}'
-      CodeUri: src/handlers/interpretScenarioHandler.js
-      Handler: interpretScenarioHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: Interpret natural language query and extract scenario parameters
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/query/interpret
-            Method: POST
-      Layers:
-        - !Ref DependenciesLayer
-
-  ExplainResultFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub 'marginwise-explain-result-${Environment}'
-      CodeUri: src/handlers/explainResultHandler.js
-      Handler: explainResultHandler.handler
-      Role: !GetAtt LambdaExecutionRole.Arn
-      Description: Generate natural language explanation for scenario results
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/query/explain
-            Method: POST
-      Layers:
-        - !Ref DependenciesLayer
+      RoleName: !Sub 'marginwise-bedrock-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: BedrockInvokeModel
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: InvokeBedrockModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                # Scope to the configured model ARN; region resolved at deploy time
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+        - PolicyName: DynamoDBReadProductsForBedrock
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadProductsCatalog
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource: !GetAtt ProductsTable.Arn
+        - PolicyName: CloudWatchLogsBedrockFunctions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: AllowOwnLogGroup
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !GetAtt InterpretScenarioLogGroup.Arn
+                  - !GetAtt ExplainResultLogGroup.Arn
 
   # =========================================================================
   # API Gateway
   # =========================================================================
-  
+
   ApiGateway:
     Type: AWS::Serverless::Api
     Properties:
@@ -348,36 +325,160 @@ Resources:
         - ResourcePath: '/*'
           HttpMethod: '*'
           LoggingLevel: INFO
-          DataTraceEnabled: true
           MetricsEnabled: true
-          CloudWatchMetricsEnabled: true
-      Variables:
-        Environment: !Ref Environment
       Cors:
         AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token,X-Request-ID'"
-        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowMethods: "'GET,POST,OPTIONS'"
         AllowOrigin: !Sub "'${FrontendUrl}'"
         MaxAge: "'3600'"
-        AllowCredentials: true
 
-  # Additional API resources for better organization (optional)
-  
-  ProductsResource:
-    Type: AWS::ApiGateway::Resource
+  # =========================================================================
+  # Lambda Functions
+  # =========================================================================
+
+  # --- listProducts: GET /api/products and GET /api/products/{productId} ---
+  ListProductsFunction:
+    Type: AWS::Serverless::Function
     Properties:
-      RestApiId: !Ref ApiGateway
-      ParentId: !GetAtt ApiGateway.RootResourceId
-      PathPart: api
+      FunctionName: !Sub 'marginwise-list-products-${Environment}'
+      CodeUri: src/
+      Handler: handlers/listProducts.handler
+      Role: !GetAtt ReadProductsRole.Arn
+      Description: Fetch product catalog; also handles single product by productId path param
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        ListAll:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/products
+            Method: GET
+        GetById:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/products/{productId}
+            Method: GET
+
+  # --- createProduct: POST /api/products ---
+  CreateProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'marginwise-create-product-${Environment}'
+      CodeUri: src/
+      Handler: handlers/createProduct.handler
+      Role: !GetAtt WriteProductsRole.Arn
+      Description: Add a new product to the catalog
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/products
+            Method: POST
+
+  # --- calculateMargin: POST /api/scenarios/discount and POST /api/scenarios/target-margin ---
+  CalculateMarginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'marginwise-calculate-margin-${Environment}'
+      CodeUri: src/
+      Handler: handlers/calculateMargin.handler
+      Role: !GetAtt ReadProductsRole.Arn
+      Description: Compute cost, profit, and margin for discount and target-margin scenarios
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        DiscountScenario:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/scenarios/discount
+            Method: POST
+        TargetMarginScenario:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/scenarios/target-margin
+            Method: POST
+
+  # --- simulatePromotion: POST /api/scenarios/2x1 and POST /api/scenarios/combo ---
+  SimulatePromotionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'marginwise-simulate-promotion-${Environment}'
+      CodeUri: src/
+      Handler: handlers/simulatePromotion.handler
+      Role: !GetAtt ReadProductsRole.Arn
+      Description: Apply 2x1 and combo promotion logic
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        TwoForOne:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/scenarios/2x1
+            Method: POST
+        Combo:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/scenarios/combo
+            Method: POST
+
+  # --- interpretScenario: POST /api/query/interpret ---
+  InterpretScenarioFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'marginwise-interpret-scenario-${Environment}'
+      CodeUri: src/
+      Handler: handlers/interpretScenario.handler
+      Role: !GetAtt BedrockRole.Arn
+      Description: Use Bedrock to parse a natural language pricing query
+      Timeout: 60
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/query/interpret
+            Method: POST
+
+  # --- explainResult: POST /api/query/explain ---
+  ExplainResultFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'marginwise-explain-result-${Environment}'
+      CodeUri: src/
+      Handler: handlers/explainResult.handler
+      Role: !GetAtt BedrockRole.Arn
+      Description: Use Bedrock to generate a natural language explanation of scenario results
+      Timeout: 60
+      Layers:
+        - !Ref DependenciesLayer
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/query/explain
+            Method: POST
 
   # =========================================================================
   # CloudWatch Alarms
   # =========================================================================
-  
+
   LambdaErrorAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub 'marginwise-lambda-errors-${Environment}'
-      AlarmDescription: Alert when Lambda function errors exceed threshold
+      AlarmDescription: Alert when any Lambda function errors exceed 5 in 5 minutes
       MetricName: Errors
       Namespace: AWS/Lambda
       Statistic: Sum
@@ -385,9 +486,7 @@ Resources:
       EvaluationPeriods: 1
       Threshold: 5
       ComparisonOperator: GreaterThanThreshold
-      Dimensions:
-        - Name: FunctionName
-          Value: !Sub 'marginwise-*'
+      TreatMissingData: notBreaching
 
   DynamoDBThrottleAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -401,10 +500,11 @@ Resources:
       EvaluationPeriods: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
 
-  # =========================================================================
-  # Outputs
-  # =========================================================================
+# =========================================================================
+# Outputs
+# =========================================================================
 
 Outputs:
   ApiEndpoint:
@@ -449,17 +549,23 @@ Outputs:
     Export:
       Name: !Sub 'marginwise-config-table-arn-${Environment}'
 
-  LambdaExecutionRoleArn:
-    Description: Lambda execution role ARN
-    Value: !GetAtt LambdaExecutionRole.Arn
+  ReadProductsRoleArn:
+    Description: IAM role ARN for read-only Lambda functions
+    Value: !GetAtt ReadProductsRole.Arn
     Export:
-      Name: !Sub 'marginwise-lambda-role-arn-${Environment}'
+      Name: !Sub 'marginwise-read-products-role-arn-${Environment}'
 
-  LambdaLogGroupName:
-    Description: CloudWatch log group for Lambda functions
-    Value: !Ref LambdaLogGroup
+  WriteProductsRoleArn:
+    Description: IAM role ARN for createProduct Lambda function
+    Value: !GetAtt WriteProductsRole.Arn
     Export:
-      Name: !Sub 'marginwise-log-group-${Environment}'
+      Name: !Sub 'marginwise-write-products-role-arn-${Environment}'
+
+  BedrockRoleArn:
+    Description: IAM role ARN for Bedrock-enabled Lambda functions
+    Value: !GetAtt BedrockRole.Arn
+    Export:
+      Name: !Sub 'marginwise-bedrock-role-arn-${Environment}'
 
   ListProductsFunctionArn:
     Description: listProducts Lambda function ARN
@@ -489,7 +595,7 @@ Outputs:
     Description: interpretScenario Lambda function ARN
     Value: !GetAtt InterpretScenarioFunction.Arn
     Export:
-      Name: !sub 'marginwise-interpret-scenario-arn-${Environment}'
+      Name: !Sub 'marginwise-interpret-scenario-arn-${Environment}'
 
   ExplainResultFunctionArn:
     Description: explainResult Lambda function ARN

@@ -12,6 +12,42 @@
         "chatSessionId": "sess_96ad988a-781a-4729-a647-669aa5c81fe4",
         "timestamp": 1797105104215
       }
+    ],
+    "4.2 Create `backend/template.yaml` - AWS SAM template for infrastructure": [
+      {
+        "executionId": "16dbe286-0182-4b1e-b2d5-a967b05dc08f",
+        "chatSessionId": "sess_17cbe17b-3cc2-43b9-9535-d4cfd701626a",
+        "timestamp": 1797115900514
+      },
+      {
+        "executionId": "16dbe286-0182-4b1e-b2d5-a967b05dc08f",
+        "chatSessionId": "sess_17cbe17b-3cc2-43b9-9535-d4cfd701626a",
+        "timestamp": 1797116003428
+      }
+    ],
+    "5.1 Create `src/lib/bedrockClient.js` for Bedrock API calls": [
+      {
+        "executionId": "b1560627-5b1c-4dac-bc7b-26555b5087cd",
+        "chatSessionId": "sess_c1f53f27-7495-4810-b0c5-f5eaa1b44687",
+        "timestamp": 1797116037803
+      },
+      {
+        "executionId": "b1560627-5b1c-4dac-bc7b-26555b5087cd",
+        "chatSessionId": "sess_c1f53f27-7495-4810-b0c5-f5eaa1b44687",
+        "timestamp": 1797116211332
+      }
+    ],
+    "5.2 Create system prompts for Bedrock integration": [
+      {
+        "executionId": "c5e27cd2-2326-41a2-8fda-158cfe4a6e8a",
+        "chatSessionId": "sess_2e0b41cf-472e-4e39-bc77-114ce2ee3042",
+        "timestamp": 1797116374774
+      },
+      {
+        "executionId": "c5e27cd2-2326-41a2-8fda-158cfe4a6e8a",
+        "chatSessionId": "sess_2e0b41cf-472e-4e39-bc77-114ce2ee3042",
+        "timestamp": 1797116553527
+      }
     ]
   }
 }
