@@ -1,0 +1,31 @@
+{
+  "name": "marginwise-frontend",
+  "version": "0.1.0",
+  "description": "Frontend for MarginWise - Price and Promotion Simulator",
+  "main": "src/js/app.js",
+  "scripts": {
+    "dev": "python -m http.server 8000 --directory src",
+    "build": "npm run build:js && npm run build:css",
+    "build:js": "mkdir -p dist && cp -r src/* dist/",
+    "build:css": "echo 'CSS compiled'",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "lint": "eslint src/js --fix"
+  },
+  "keywords": [
+    "pricing",
+    "margin",
+    "simulation",
+    "aws",
+    "lambda"
+  ],
+  "author": "MarginWise Team",
+  "license": "MIT",
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jsdom": "^22.1.0",
+    "@testing-library/dom": "^9.3.4",
+    "eslint": "^8.52.0"
+  },
+  "dependencies": {}
+}

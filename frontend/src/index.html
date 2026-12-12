@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="MarginWise - Simulador de precios y promociones para pequeñas empresas" />
+    <title>MarginWise - Simulador de Márgenes</title>
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="css/variables.css" />
+    <link rel="stylesheet" href="css/accessibility.css" />
+    <link rel="stylesheet" href="css/main.css" />
+  </head>
+  <body>
+    <!-- Skip to main content link for accessibility -->
+    <a href="#main" class="skip-link sr-only-focusable">Saltar al contenido principal</a>
+
+    <!-- Screen reader announcements -->
+    <div id="sr-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Header -->
+    <header role="banner">
+      <div class="container">
+        <h1>MarginWise</h1>
+        <p>Simulador de precios y promociones para tu negocio</p>
+      </div>
+    </header>
+
+    <!-- Main content -->
+    <main id="main" role="main">
+      <!-- Product and Scenario Section -->
+      <section id="input-section" aria-labelledby="input-heading">
+        <h2 id="input-heading">Paso 1: Selecciona un producto</h2>
+
+        <!-- Product Selector -->
+        <div id="product-selector" class="form-group"></div>
+
+        <!-- Scenario Selection -->
+        <section id="scenario-section" aria-labelledby="scenario-heading" class="hidden">
+          <h3 id="scenario-heading">Paso 2: Describe tu escenario</h3>
+
+          <!-- Natural Language Query Form -->
+          <form id="query-form" role="form">
+            <div class="form-group">
+              <label for="query-input">
+                ¿Qué quieres simular? (Ejemplo: "descuento del 20%", "promoción 2x1")
+                <span class="required-field"></span>
+              </label>
+              <input
+                type="text"
+                id="query-input"
+                name="query"
+                placeholder="Describe tu escenario en palabras simples"
+                aria-describedby="query-help"
+                autocomplete="off"
+                required
+              />
+              <span id="query-help" class="help-text">
+                Puedes describir descuentos, promociones, cambios de comisión o márgenes objetivo
+              </span>
+            </div>
+            <button type="submit" class="btn btn-primary">Calcular escenario</button>
+          </form>
+
+          <!-- Fallback Form (shown if Bedrock is unavailable) -->
+          <form id="form-fallback" class="hidden" role="form">
+            <h4>Formulario manual</h4>
+            <div class="form-group">
+              <fieldset>
+                <legend>Tipo de escenario</legend>
+                <label>
+                  <input type="radio" name="scenario-type" value="discount" checked />
+                  Descuento porcentual
+                </label>
+                <label>
+                  <input type="radio" name="scenario-type" value="2x1" />
+                  Promoción 2x1
+                </label>
+                <label>
+                  <input type="radio" name="scenario-type" value="target-margin" />
+                  Margen objetivo
+                </label>
+              </fieldset>
+            </div>
+
+            <div id="fallback-discount-fields" class="form-group">
+              <label for="discount-percent">
+                Porcentaje de descuento (0-100%)
+                <span class="required-field"></span>
+              </label>
+              <input
+                type="number"
+                id="discount-percent"
+                name="discountPercent"
+                min="0"
+                max="100"
+                step="0.1"
+                placeholder="0"
+                required
+              />
+            </div>
+
+            <div id="fallback-target-margin-fields" class="form-group hidden">
+              <label for="target-margin">
+                Margen objetivo (%)
+                <span class="required-field"></span>
+              </label>
+              <input
+                type="number"
+                id="target-margin"
+                name="targetMargin"
+                min="0"
+                max="99.9"
+                step="0.1"
+                placeholder="40"
+              />
+            </div>
+
+            <button type="submit" class="btn btn-primary">Calcular escenario</button>
+          </form>
+        </section>
+      </section>
+
+      <!-- Results Section -->
+      <section id="results-section" aria-labelledby="results-heading" class="hidden">
+        <h2 id="results-heading">Resultados</h2>
+
+        <!-- Loading state -->
+        <div id="results-container"></div>
+
+        <!-- Error messages -->
+        <div id="error-message"></div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer role="contentinfo">
+      <p>&copy; 2024 MarginWise. Todos los derechos reservados.</p>
+      <p>
+        <small>
+          Descargo de responsabilidad: Los resultados son simulaciones. Los cálculos no incluyen
+          factores como demanda, competencia o logística.
+        </small>
+      </p>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="js/formatter.js"></script>
+    <script src="js/accessibility.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
