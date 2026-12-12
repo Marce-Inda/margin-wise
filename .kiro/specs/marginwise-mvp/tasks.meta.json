@@ -48,6 +48,73 @@
         "chatSessionId": "sess_2e0b41cf-472e-4e39-bc77-114ce2ee3042",
         "timestamp": 1797116553527
       }
+    ],
+    "6.1 Create `src/handlers/listProductsHandler.js`": [
+      {
+        "executionId": "adfa2e3c-4114-42bb-a91b-1a31cf19d3d9",
+        "chatSessionId": "sess_286a5260-b842-40de-893d-21e061b94e7c",
+        "timestamp": 1797116664805
+      },
+      {
+        "executionId": "adfa2e3c-4114-42bb-a91b-1a31cf19d3d9",
+        "chatSessionId": "sess_286a5260-b842-40de-893d-21e061b94e7c",
+        "timestamp": 1797116743885
+      }
+    ],
+    "6.2 Create `src/handlers/createProductHandler.js`": [
+      {
+        "executionId": "223fcbd7-9258-4753-a8ad-03154c93f44b",
+        "chatSessionId": "sess_9f6fda47-0e79-4ddc-a248-3b89167a729c",
+        "timestamp": 1797116761988
+      },
+      {
+        "executionId": "223fcbd7-9258-4753-a8ad-03154c93f44b",
+        "chatSessionId": "sess_9f6fda47-0e79-4ddc-a248-3b89167a729c",
+        "timestamp": 1797116834933
+      }
+    ],
+    "6.3 Create `src/handlers/calculateMarginHandler.js`": [
+      {
+        "executionId": "7c3144bb-daab-46e3-93ee-ace57f610123",
+        "chatSessionId": "sess_a00d01e9-4215-461f-bf8e-325cc1339cd0",
+        "timestamp": 1797116856200
+      },
+      {
+        "executionId": "7c3144bb-daab-46e3-93ee-ace57f610123",
+        "chatSessionId": "sess_a00d01e9-4215-461f-bf8e-325cc1339cd0",
+        "timestamp": 1797117284239
+      }
+    ],
+    "6.4 Create `src/handlers/simulatePromotionHandler.js`": [
+      {
+        "executionId": "198775dc-6588-436f-a629-caae54fa03aa",
+        "chatSessionId": "sess_0c8d8410-0a79-4c40-b0bc-5729b8a3ca63",
+        "timestamp": 1797117720595
+      }
+    ],
+    "6.5 Create `src/handlers/interpretScenarioHandler.js`": [
+      {
+        "executionId": "d97fde66-bce9-449f-977c-d83e9064ae1d",
+        "chatSessionId": "sess_514046d8-9a25-4313-9312-7afc089da219",
+        "timestamp": 1797117844920
+      },
+      {
+        "executionId": "d97fde66-bce9-449f-977c-d83e9064ae1d",
+        "chatSessionId": "sess_514046d8-9a25-4313-9312-7afc089da219",
+        "timestamp": 1797117973582
+      }
+    ],
+    "6.6 Create `src/handlers/explainResultHandler.js`": [
+      {
+        "executionId": "722830e9-ae32-444a-b8e4-1d4d34a82f9c",
+        "chatSessionId": "sess_d122ff87-3f90-48fe-8e6e-6c9e6b448fc0",
+        "timestamp": 1797118047718
+      },
+      {
+        "executionId": "722830e9-ae32-444a-b8e4-1d4d34a82f9c",
+        "chatSessionId": "sess_d122ff87-3f90-48fe-8e6e-6c9e6b448fc0",
+        "timestamp": 1797118123821
+      }
     ]
   }
 }

@@ -127,7 +127,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 6. Implement Lambda Handlers
 
-- [ ] 6.1 Create `src/handlers/listProductsHandler.js`
+- [x] 6.1 Create `src/handlers/listProductsHandler.js`
   - Parse event.body for filter parameter ("all", "demo", "custom")
   - Call dynamodbClient.listProducts(filter)
   - Pre-calculate baseMargin for display using pricingEngine
@@ -135,7 +135,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Return 503 if DynamoDB times out; fall back to demo products
   - _Requirements: RF-01, Req-13 AC-1_
 
-- [ ] 6.2 Create `src/handlers/createProductHandler.js`
+- [x] 6.2 Create `src/handlers/createProductHandler.js`
   - Parse and validate request body using validation.js
   - Generate kebab-case productId from name if not provided
   - Call dynamodbClient.createProduct()
@@ -144,7 +144,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Return 409 if productId already exists
   - _Requirements: RF-01, Req-1 AC-4, Req-13 AC-3_
 
-- [ ] 6.3 Create `src/handlers/calculateMarginHandler.js`
+- [x] 6.3 Create `src/handlers/calculateMarginHandler.js`
   - Parse event.body: productId, discountPercent, targetMarginPercent, quantity, promotionType
   - Load product from DynamoDB
   - Validate inputs (discount 0-100%, quantity ≥1, promotion type in allowed list)
@@ -153,7 +153,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Return Result_Contract with classification, delta, formulaVersion, timestamp
   - _Requirements: RF-02, RF-03, RF-05, Req-5, Req-3 AC-4_
 
-- [ ] 6.4 Create `src/handlers/simulatePromotionHandler.js`
+- [x] 6.4 Create `src/handlers/simulatePromotionHandler.js`
   - Handle 2x1 promotion: Parse productId, call formulas.simulate2x1Promotion()
   - Handle combo: Parse productIds array, quantities, call formulas.simulateCombo()
   - Handle commission change: Recalculate with new commission rate
@@ -162,7 +162,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Include promotionMetrics and breakEvenAnalysis if applicable
   - _Requirements: RF-06, RF-07, Req-6, Req-7, Req-14 AC-2_
 
-- [ ] 6.5 Create `src/handlers/interpretScenarioHandler.js`
+- [x] 6.5 Create `src/handlers/interpretScenarioHandler.js`
   - Parse event.body: query text, optional context (lastProductId)
   - Call bedrockClient.interpretQuery(query, context)
   - Validate Bedrock response: check intent in allowed list, check confidence
@@ -172,7 +172,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Return full response with interpretation, result, explanation
   - _Requirements: RF-04, Req-4, Req-15_
 
-- [ ] 6.6 Create `src/handlers/explainResultHandler.js`
+- [x] 6.6 Create `src/handlers/explainResultHandler.js`
   - Parse event.body: Result_Contract, optional tone ("professional"/"casual")
   - Validate Result_Contract has required fields
   - Call bedrockClient.explainResult()
