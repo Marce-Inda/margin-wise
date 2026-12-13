@@ -14,11 +14,17 @@
   --color-secondary-light: #94a3b8;
   
   /* Status Colors */
+  /* --color-success is used for borders/icons (non-text, 3:1 required): #16a34a passes 3:1 on white. */
+  /* For text on white or tinted backgrounds use --color-success-text (#15803d, 5.02:1 on white). */
   --color-success: #16a34a;
+  --color-success-text: #15803d; /* text on white/gray-50: 5.02:1 (WCAG AA) */
   --color-success-bg: #f0fdf4;
   --color-warning: #d97706;
   --color-warning-bg: #fffbeb;
+  /* --color-error (#dc2626) is used for borders/icons (non-text). */
+  /* For text directly on --color-error-bg use --color-error-text (#b91c1c, 5.91:1 on #fef2f2). */
   --color-error: #dc2626;
+  --color-error-text: #b91c1c; /* text on --color-error-bg: 5.91:1 (WCAG AA) */
   --color-error-bg: #fef2f2;
   
   /* Neutral Colors */

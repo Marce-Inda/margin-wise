@@ -220,6 +220,12 @@ It then injects `<script src="js/config.js"></script>` into `dist/index.html` be
 
 ## Deployment
 
+### Quick deploy (from the repo root)
+
+```bash
+npm run build --prefix frontend && ./scripts/deploy-frontend.sh --env prod
+```
+
 ### Full deployment sequence
 
 ```bash

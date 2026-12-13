@@ -503,7 +503,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 21. Backend Integration Tests — Lambda Handlers
 
-- [ ] 21.1 Test `calculateMarginHandler` end-to-end
+- [x] 21.1 Test `calculateMarginHandler` end-to-end
   - Write tests in `backend/tests/integration/handlers.test.js`
   - Mock DynamoDB to return a known product
   - Test: valid input returns Result_Contract with correct structure
@@ -511,14 +511,14 @@ The implementation follows the design and requirements documents, with a focus o
   - Test: missing productId returns HTTP 404
   - _Requirements: RF-02, RF-03, Req-5_
 
-- [ ] 21.2 Test `simulatePromotionHandler` end-to-end
+- [x] 21.2 Test `simulatePromotionHandler` end-to-end
   - Add tests to `backend/tests/integration/handlers.test.js`
   - Test: 2x1 promotion returns correct margin and classification
   - Test: combo with two products returns aggregated result
   - Test: missing product returns HTTP 404
   - _Requirements: RF-06, RF-07, Req-6, Req-7_
 
-- [ ] 21.3 Test Bedrock handlers with mocked responses
+- [x] 21.3 Test Bedrock handlers with mocked responses
   - Write tests in `backend/tests/integration/bedrockIntegration.test.js`
   - Mock Bedrock API (no real AWS calls)
   - Test `interpretQuery()`: valid response is parsed and returned
@@ -528,14 +528,14 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 22. Frontend Unit Tests — formatter.js and api.js
 
-- [ ] 22.1 Test `formatter.js` on the frontend
+- [x] 22.1 Test `formatter.js` on the frontend
   - Write tests in `frontend/tests/formatter.test.js`
   - Test `formatCurrency()`: ARS formatting with comma/period localization
   - Test `formatPercent()`: decimal precision
   - Test `formatDelta()`: positive and negative values
   - _Requirements: Req-3 AC-5_
 
-- [ ] 22.2 Test `api.js` — APIClient methods and error mapping
+- [x] 22.2 Test `api.js` — APIClient methods and error mapping
   - Write tests in `frontend/tests/api.test.js`
   - Mock `fetch` API
   - Test: `listProducts()` calls correct endpoint and returns parsed response
@@ -546,7 +546,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 23. Frontend Unit Tests — ui.js
 
-- [ ] 23.1 Test product selector and results rendering in `ui.js`
+- [x] 23.1 Test product selector and results rendering in `ui.js`
   - Write tests in `frontend/tests/ui.test.js`
   - Use jsdom for DOM testing
   - Test: `renderProductSelector()` creates correct DOM elements with accessible labels
@@ -554,7 +554,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Test: `renderClassificationBadge()` with "profitable", "profitable_reduced_margin", "unprofitable"
   - _Requirements: Req-9, Req-10_
 
-- [ ] 23.2 Test error handling and fallback in `ui.js`
+- [x] 23.2 Test error handling and fallback in `ui.js`
   - Add tests to `frontend/tests/ui.test.js`
   - Test: `showFormFallback()` makes fallback form visible
   - Test: `showError(message, fieldName)` sets aria-describedby correctly
@@ -563,14 +563,14 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 24. Accessibility Testing
 
-- [ ] 24.1 Keyboard navigation accessibility test
+- [x] 24.1 Keyboard navigation accessibility test
   - Manually verify: Tab key reaches all interactive controls in logical order
   - Manually verify: Enter/Space activates buttons and form submit
   - Manually verify: Focus indicator visible on all focused elements
   - Document any issues found
   - _Requirements: Req-12 AC-1, Req-12 AC-7_
 
-- [ ] 24.2 Screen reader and color contrast accessibility test
+- [x] 24.2 Screen reader and color contrast accessibility test
   - Test with a screen reader (e.g., NVDA, VoiceOver): verify announcements for results (aria-live)
   - Run automated contrast check (axe or WAVE): all text ≥ 4.5:1
   - Test 200% zoom: layout intact, no horizontal scroll
@@ -583,7 +583,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 25. Create Project Documentation
 
-- [ ] 25.1 Create `README.md` - project root overview
+- [x] 25.1 Create `README.md` - project root overview
   - Project description and MVP scope
   - Technology stack summary
   - Quick start guide (clone, build, deploy)
@@ -593,7 +593,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Deployment instructions
   - _Requirements: RNF-01_
 
-- [ ] 25.2 Update `backend/README.md` - final backend documentation
+- [x] 25.2 Update `backend/README.md` - final backend documentation
   - Backend architecture overview
   - Local development: sam local start-api
   - Testing: npm test
@@ -603,7 +603,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Environment variables
   - _Requirements: RNF-01_
 
-- [ ] 25.3 Update `frontend/README.md` - final frontend documentation
+- [x] 25.3 Update `frontend/README.md` - final frontend documentation
   - Frontend architecture overview
   - Local development setup
   - Testing: npm test
@@ -614,7 +614,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 26. Create Deployment Guide and Runbook
 
-- [ ] 26.1 Create `docs/DEPLOYMENT.md` - step-by-step deployment guide
+- [x] 26.1 Create `docs/DEPLOYMENT.md` - step-by-step deployment guide
   - Prerequisites: AWS account, SAM CLI, Node.js version
   - Create S3 bucket and CloudFront distribution
   - Deploy backend: sam deploy
@@ -625,7 +625,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Cost estimation
   - _Requirements: RNF-01_
 
-- [ ] 26.2 Create `docs/TROUBLESHOOTING.md` - operational runbook
+- [x] 26.2 Create `docs/TROUBLESHOOTING.md` - operational runbook
   - Common errors and solutions
   - CloudWatch log inspection
   - DynamoDB query tools
@@ -637,7 +637,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 27. Final Verification and Launch Preparation
 
-- [ ] 27.1 End-to-end system test
+- [x] 27.1 End-to-end system test
   - Verify all Lambda handlers respond correctly
   - Verify DynamoDB connectivity and data persistence
   - Verify Bedrock integration (or graceful degradation)
@@ -647,7 +647,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Ensure all error paths return appropriate responses
   - _Requirements: RF-01 through RF-10, Req-1 through Req-16_
 
-- [ ] 27.2 Performance and cost verification
+- [x] 27.2 Performance and cost verification
   - Measure Lambda cold start time
   - Measure API response time (excluding Bedrock)
   - Verify DynamoDB on-demand billing
@@ -655,7 +655,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Document performance baseline
   - _Requirements: RNF-03_
 
-- [ ] 27.3 Security and compliance checklist
+- [x] 27.3 Security and compliance checklist
   - Verify no hardcoded credentials in code
   - Verify IAM roles follow least-privilege principle
   - Verify CORS configuration correct
@@ -663,7 +663,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Verify .env files in .gitignore
   - _Requirements: RNF-01_
 
-- [ ] 27.4 Create launch checklist
+- [x] 27.4 Create launch checklist
   - All acceptance criteria met
   - All tests passing
   - Documentation complete

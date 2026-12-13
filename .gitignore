@@ -1,0 +1,62 @@
+# =============================================================================
+# MarginWise — Root .gitignore
+# =============================================================================
+
+# Environment variables — never commit real values
+.env
+.env.local
+.env.*.local
+.env.deployed
+
+# Node modules (also ignored per-subdirectory)
+node_modules/
+
+# Build output
+dist/
+build/
+out/
+.cache/
+
+# AWS SAM build artefacts
+.aws-sam/
+sam-tests/
+*.yml.bak
+*.yaml.bak
+samconfig.toml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log
+yarn-error.log
+
+# Testing coverage
+coverage/
+.nyc_output/
+*.lcov
+
+# IDE and editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+desktop.ini
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Deployment artefacts
+*.deployed
+deploy-output.txt

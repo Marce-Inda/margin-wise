@@ -18,11 +18,13 @@
    ─ --color-gray-600 (#4b5563) on --bg-primary (#fff)          →  ~7.0:1  ✓
    ─ --color-gray-500 (#6b7280) on --bg-primary (#fff)          →  ~4.6:1  ✓  (tertiary text)
    ─ --color-primary  (#2563eb) on --bg-primary (#fff)          →  ~5.0:1  ✓  (links, headings)
-   ─ --color-error    (#dc2626) on --bg-primary (#fff)          →  ~5.9:1  ✓  (error text)
-   ─ --color-error    (#dc2626) on --color-error-bg (#fef2f2)   →  ~5.5:1  ✓  (error on tinted bg)
-   ─ --color-profitable-text (#14532d) on --color-profitable-bg (#f0fdf4) → ~8.5:1 ✓
-   ─ --color-reduced-margin-text (#78350f) on --color-reduced-margin-bg (#fffbeb) → ~8.1:1 ✓
-   ─ --color-unprofitable-text (#7f1d1d) on --color-unprofitable-bg (#fef2f2) → ~8.3:1 ✓
+   ─ --color-error    (#dc2626) on --bg-primary (#fff)          →  ~4.8:1  ✓  (error borders, required *)
+   ─ --color-error-text (#b91c1c) on --color-error-bg (#fef2f2) →  ~5.9:1  ✓  (error text on tinted bg)
+   ─ --color-error-text (#b91c1c) on --bg-primary (#fff)        →  ~6.5:1  ✓  (error text on white)
+   ─ --color-profitable-text (#14532d) on --color-profitable-bg (#f0fdf4) → ~8.7:1 ✓
+   ─ --color-success-text (#15803d) on --bg-primary (#fff)      →  ~5.0:1  ✓  (delta-positive text)
+   ─ --color-reduced-margin-text (#78350f) on --color-reduced-margin-bg (#fffbeb) → ~8.8:1 ✓
+   ─ --color-unprofitable-text (#7f1d1d) on --color-unprofitable-bg (#fef2f2) → ~9.2:1 ✓
    ─ --text-inverse (#fff) on --color-primary (#2563eb)         →  ~5.0:1  ✓  (button label)
    ─ --color-info-text (#0c4a6e) on --color-info-bg (#f0f9ff)   →  ~9.4:1  ✓
 
@@ -138,7 +140,7 @@
 .error-text,
 .field-error {
   display: block;
-  color: var(--color-error);           /* #dc2626, 5.9:1 on white */
+  color: var(--color-error-text);  /* #b91c1c: 5.91:1 on --color-error-bg, 6.47:1 on white — WCAG AA */
   background-color: transparent;
   font-size: var(--font-size-sm);      /* 0.875rem */
   font-weight: var(--font-weight-medium);
@@ -153,7 +155,7 @@
 [aria-invalid="true"] ~ .error-text,
 [aria-invalid="true"] ~ .field-error {
   padding-left: var(--space-1);
-  border-left: 3px solid var(--color-error);
+  border-left: 3px solid var(--color-error); /* border uses full #dc2626 (non-text, 3:1 suffices) */
 }
 
 /* =============================================================================

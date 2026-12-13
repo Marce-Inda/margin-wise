@@ -81,7 +81,8 @@ header[role="banner"] h1 {
 
 .header-tagline {
   font-size: var(--font-size-sm);
-  color: rgba(255, 255, 255, 0.85);
+  /* Opacity 0.95 gives effective contrast ~4.82:1 on --color-primary (#2563eb), meeting WCAG AA 4.5:1. */
+  color: rgba(255, 255, 255, 0.95);
   margin-top: var(--spacing-xs);
 }
 
@@ -770,7 +771,7 @@ legend + * {
 
 /* Applied by ui.js or app.js when rendering deltas */
 .delta-positive {
-  color: var(--color-profitable);
+  color: var(--color-success-text); /* #15803d: 5.02:1 on white, 4.80:1 on gray-50 — WCAG AA */
 }
 
 .delta-negative {
