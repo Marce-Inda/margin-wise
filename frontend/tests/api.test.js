@@ -86,13 +86,13 @@ describe('listProducts()', () => {
 // calculateMargin — Req-14 AC-1
 // ---------------------------------------------------------------------------
 describe('calculateMargin()', () => {
-  test('calls POST /api/margin/calculate', async () => {
+  test('calls POST /api/scenarios/discount (route updated per task 10.1)', async () => {
     global.fetch = mockFetch(200, { base: { marginPercent: 46 } });
 
     await client.calculateMargin('cafe_mediano');
 
     const [url, options] = global.fetch.mock.calls[0];
-    expect(url).toBe('http://test-api.example.com/api/margin/calculate');
+    expect(url).toBe('http://test-api.example.com/api/scenarios/discount');
     expect(options.method).toBe('POST');
   });
 

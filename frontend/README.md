@@ -331,3 +331,51 @@ Verify:
 - Resize the browser from 320 px (mobile) → 768 px (tablet) → 1024 px+ (desktop) and confirm layout does not break
 - Zoom to 200% (`Ctrl +` five times) and verify no content is clipped or hidden
 - Confirm touch targets are ≥ 44 × 44 px on mobile (use Chrome DevTools device toolbar)
+
+---
+
+## Modo Manual vs. Modo AWS
+
+MarginWise puede correr de dos formas según la configuración:
+
+### Modo Manual (sin servidor)
+
+No requiere ninguna variable de entorno. Todos los cálculos se ejecutan en el navegador usando `engine.bundle.js`, que empaqueta las librerías del backend.
+
+**Cómo iniciar:**
+```bash
+cd frontend
+npm run dev
+# Abrí http://localhost:8000
+```
+
+El formulario manual (`form-manual`) estará visible desde el inicio. No se realiza ninguna llamada HTTP a la API para los cálculos.
+
+### Modo AWS (con servidor)
+
+Requiere que `window.APP_CONFIG.apiBaseUrl` o la variable de entorno `VITE_API_BASE_URL` contengan la URL del API Gateway desplegado.
+
+**Ejemplo con variable de entorno:**
+```bash
+VITE_API_BASE_URL=https://<api-id>.execute-api.us-east-1.amazonaws.com npm run dev
+```
+
+O bien, en el HTML antes del script de la app:
+```html
+<script>
+  window.APP_CONFIG = { apiBaseUrl: 'https://<api-id>.execute-api.us-east-1.amazonaws.com' };
+</script>
+```
+
+En modo AWS, el formulario de lenguaje natural (Bedrock) está visible. Si el servidor retorna 503, los cálculos se ejecutan localmente de forma automática.
+
+### Regenerar `engine.bundle.js`
+
+Cuando cambie algún archivo en `backend/src/lib/`, regenerá el bundle:
+
+```bash
+cd frontend
+npm run build:engine
+```
+
+> **Nota:** `engine.bundle.js` es un archivo generado. No lo edites manualmente. Si usás control de versiones, podés agregarlo a `.gitignore` o commitearlo como artefacto pre-construido según la convención del equipo.

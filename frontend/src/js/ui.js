@@ -192,6 +192,15 @@ class UIController {
     this._renderSummaryCards(result);
     this.renderComparisonTable(result);
     this._renderFormulaDetails(result);
+    this.renderRentabilityLabels(result);
+
+    // 2x1 details section: show only for 2x1 promotions
+    if (result.additionalContext && result.additionalContext.promotionType === '2x1') {
+      this.render2x1Details(result);
+    } else {
+      const section2x1 = document.getElementById('section-2x1-details');
+      if (section2x1) section2x1.hidden = true;
+    }
 
     // Reveal the results section (it starts hidden in the HTML)
     if (this.sectionResultados) {
@@ -355,7 +364,8 @@ class UIController {
     // --- Precio de venta ---
     this._setTableCell(this.basePrecio, this._fmt.formatCurrency(base.price, currency));
     this._setTableCell(this.escenarioPrecio, this._fmt.formatCurrency(scenario.price, currency));
-    this._setDeltaCell(this.deltaPrecio, delta ? delta.price : scenario.price - base.price, true);
+    const priceDelta = (delta && delta.price !== undefined) ? delta.price : (scenario.price - base.price);
+    this._setDeltaCell(this.deltaPrecio, priceDelta, true);
 
     // --- Costo total ---
     this._setTableCell(this.baseCosto, this._fmt.formatCurrency(base.cost, currency));
@@ -418,7 +428,192 @@ class UIController {
     }
   }
 
-  // ─── Explanation ──────────────────────────────────────────────────────────
+  // ─── Rentability Labels ───────────────────────────────────────────────────
+
+  /**
+   * Render the rentability label text, per-hundred phrase, and sub-minimum warning.
+   * Called from renderResults().
+   *
+   * @param {Object} result - Result_Contract
+   */
+  renderRentabilityLabels(result) {
+    if (!result || !result.scenario) return;
+
+    const { scenario, classification, thresholdsUsed } = result;
+    const caution = (thresholdsUsed && thresholdsUsed.caution) ?? 20;
+
+    // ── Classification label ──────────────────────────────────────────────
+    const labelEl = document.getElementById('clasificacion-label');
+    if (labelEl) {
+      const labelMap = {
+        profitable: 'Rentable desde 40 %',
+        profitable_reduced_margin: 'Margen reducido desde 20 % hasta menos de 40 %',
+        unprofitable: 'No rentable por debajo de 20 %',
+      };
+      labelEl.textContent = labelMap[classification] || '';
+    }
+
+    // ── Per-hundred phrase ────────────────────────────────────────────────
+    const phraseEl = document.getElementById('per-hundred-phrase');
+    if (phraseEl) {
+      const profit = scenario.profit;
+      const price = scenario.price;
+
+      if (typeof profit === 'number' && typeof price === 'number' && price > 0) {
+        const x = Math.abs(profit / price * 100).toFixed(2);
+        if (profit > 0) {
+          phraseEl.textContent = `Por cada $100 cobrados, ganás $${x}.`;
+        } else if (profit < 0) {
+          phraseEl.textContent = `Por cada $100 cobrados, perdés $${x}.`;
+        } else {
+          phraseEl.textContent = 'Por cada $100 cobrados, el negocio está en equilibrio.';
+        }
+      } else {
+        phraseEl.textContent = '';
+      }
+    }
+
+    // ── Sub-minimum warning ───────────────────────────────────────────────
+    const subMinEl = document.getElementById('sub-minimum-line');
+    if (subMinEl) {
+      const margin = scenario.marginPercent;
+      if (typeof margin === 'number' && margin > 0 && margin < caution) {
+        subMinEl.textContent = `Este margen está por debajo del mínimo recomendado del ${caution} %.`;
+        subMinEl.hidden = false;
+      } else {
+        subMinEl.hidden = true;
+      }
+    }
+  }
+
+  // ─── 2x1 Details ─────────────────────────────────────────────────────────
+
+  /**
+   * Render transaction-level 2x1 details inside section-2x1-details.
+   * Shows and hides the section depending on the promotion type.
+   *
+   * @param {Object} result - Result_Contract with additionalContext.transactionMetrics
+   */
+  render2x1Details(result) {
+    const section = document.getElementById('section-2x1-details');
+    if (!section) return;
+
+    const tm = result && result.additionalContext && result.additionalContext.transactionMetrics;
+    if (!tm) {
+      section.hidden = true;
+      return;
+    }
+
+    const currency = (result && result.base && result.base.currency) || 'ARS';
+
+    this._setEl('2x1-operacion-ingreso', this._fmt.formatCurrency(tm.operationRevenue, currency));
+    this._setEl('2x1-operacion-costo', this._fmt.formatCurrency(tm.operationCost, currency));
+    this._setEl('2x1-operacion-ganancia', this._fmt.formatCurrency(tm.operationProfit, currency));
+    this._setEl('2x1-operacion-margen', this._fmt.formatPercent(tm.operationMarginPercent));
+
+    // Per-unit average profit: operationProfit / 2
+    const perUnit = typeof tm.operationProfit === 'number' ? tm.operationProfit / 2 : null;
+    this._setEl('2x1-por-unidad', perUnit !== null ? this._fmt.formatCurrency(perUnit, currency) : '—');
+
+    section.hidden = false;
+  }
+
+  // ─── Operation Totals ─────────────────────────────────────────────────────
+
+  /**
+   * Render totals for a multi-unit operation.
+   * Hides section when quantity <= 1.
+   *
+   * @param {Object} result - Result_Contract
+   * @param {number} quantity - Number of units
+   * @param {string} scenarioType - 'discount' | '2x1' | 'combo' | 'target-margin'
+   */
+  renderOperationTotals(result, quantity, scenarioType) {
+    const section = document.getElementById('section-operacion-completa');
+    if (!section) return;
+
+    if (!quantity || quantity <= 1) {
+      section.hidden = true;
+      return;
+    }
+
+    if (!result || !result.scenario) {
+      section.hidden = true;
+      return;
+    }
+
+    const currency = (result.base && result.base.currency) || 'ARS';
+    let totalRevenue, totalCost, totalProfit;
+
+    if (scenarioType === '2x1') {
+      // For 2x1: each "operation" uses Q/2 promotions
+      const tm = result.additionalContext && result.additionalContext.transactionMetrics;
+      if (!tm) { section.hidden = true; return; }
+
+      const promotions = quantity / 2;
+      totalRevenue = tm.operationRevenue * promotions;
+      totalCost = tm.operationCost * promotions;
+      totalProfit = tm.operationProfit * promotions;
+    } else {
+      // discount / combo / target-margin: simple multiplication
+      totalRevenue = result.scenario.price * quantity;
+      totalCost = result.scenario.cost * quantity;
+      totalProfit = result.scenario.profit * quantity;
+    }
+
+    this._setEl('operacion-total-ingresos', this._fmt.formatCurrency(totalRevenue, currency));
+    this._setEl('operacion-total-costos', this._fmt.formatCurrency(totalCost, currency));
+    this._setEl('operacion-total-ganancia', this._fmt.formatCurrency(totalProfit, currency));
+
+    // Apply negative-value styling
+    const gananciaEl = document.getElementById('operacion-total-ganancia');
+    if (gananciaEl) {
+      if (totalProfit < 0) {
+        gananciaEl.classList.add('valor-negativo');
+      } else {
+        gananciaEl.classList.remove('valor-negativo');
+      }
+    }
+
+    // Delta comparison row (scenario total profit vs. base total profit)
+    const deltaEl = document.getElementById('operacion-comparacion-delta');
+    if (deltaEl && result.base) {
+      const baseTotalProfit = result.base.profit * quantity;
+      const delta = totalProfit - baseTotalProfit;
+      const { text, sign } = this._fmt.formatDelta(delta);
+      deltaEl.textContent = `Diferencia vs. precio actual: ${text}`;
+      deltaEl.className = `comparison-row delta--${sign}`;
+      deltaEl.hidden = false;
+    }
+
+    section.hidden = false;
+  }
+
+  // ─── Local Fallback Notice ────────────────────────────────────────────────
+
+  /**
+   * Show the local-fallback-notice banner when results come from ManualClient.
+   */
+  showLocalFallbackNotice() {
+    const el = document.getElementById('local-fallback-notice');
+    if (!el) return;
+    el.textContent = 'Resultado calculado localmente (el servidor no está disponible).';
+    el.hidden = false;
+    this._announce('Resultado calculado localmente (el servidor no está disponible).', 'polite');
+  }
+
+  // ─── Internal helper ──────────────────────────────────────────────────────
+
+  /**
+   * Set textContent on a DOM element by id.
+   * @param {string} id
+   * @param {string} text
+   * @private
+   */
+  _setEl(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
 
   /**
    * Display Bedrock explanation text and recommendation.

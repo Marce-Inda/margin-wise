@@ -219,8 +219,9 @@ class APIClient {
    * @returns {Promise<Object>} Result_Contract
    */
   async calculateMargin(productId, params = {}) {
-    return this._request('/api/margin/calculate', 'POST', {
+    return this._request('/api/scenarios/discount', 'POST', {
       productId,
+      discountPercent: 0,
       ...params,
     });
   }

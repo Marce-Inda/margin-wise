@@ -64,6 +64,19 @@
     <main id="main-content" role="main">
 
       <!-- ============================================================
+           AVISO: RESULTADO LOCAL (Req 13 AC-1)
+           ============================================================ -->
+      <div
+        id="local-fallback-notice"
+        role="status"
+        aria-live="polite"
+        hidden
+        class="fallback-notice-local"
+      >
+        Resultado calculado localmente (el servidor no está disponible).
+      </div>
+
+      <!-- ============================================================
            SECCIÓN 1: SELECCIÓN DE PRODUCTO
            ============================================================ -->
       <section
@@ -375,6 +388,32 @@
                 hidden
               ></p>
             </div>
+
+            <div class="form-field" id="field-cantidad-discount">
+              <label for="input-cantidad-discount">
+                Cantidad de unidades
+              </label>
+              <input
+                type="number"
+                id="input-cantidad-discount"
+                name="quantity"
+                min="1"
+                step="1"
+                value="1"
+                aria-required="true"
+                aria-describedby="ayuda-cantidad-discount error-cantidad-discount"
+              />
+              <span id="ayuda-cantidad-discount" class="help-text">
+                Ingresá cuántas unidades querés calcular (mínimo 1).
+              </span>
+              <p
+                id="error-cantidad-discount"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </div>
           </div>
 
           <!-- Campos: Promoción 2×1 -->
@@ -391,6 +430,32 @@
                 En la promoción 2×1, el cliente paga por <strong>1 unidad</strong> pero recibe
                 <strong>2 unidades</strong>. El cálculo mostrará la ganancia y el margen por transacción.
               </p>
+            </div>
+
+            <div class="form-field" id="field-cantidad-2x1">
+              <label for="input-cantidad-2x1">
+                Cantidad de unidades entregadas (par)
+              </label>
+              <input
+                type="number"
+                id="input-cantidad-2x1"
+                name="quantity"
+                min="2"
+                step="2"
+                value="2"
+                aria-required="true"
+                aria-describedby="ayuda-cantidad-2x1 error-cantidad-2x1"
+              />
+              <span id="ayuda-cantidad-2x1" class="help-text">
+                Debe ser un número par (mínimo 2). Por ejemplo, 2, 4, 6…
+              </span>
+              <p
+                id="error-cantidad-2x1"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
             </div>
           </div>
 
@@ -483,6 +548,32 @@
                 hidden
               ></p>
             </div>
+
+            <div class="form-field" id="field-cantidad-combo">
+              <label for="input-cantidad-combo">
+                Cantidad de combos
+              </label>
+              <input
+                type="number"
+                id="input-cantidad-combo"
+                name="quantity"
+                min="1"
+                step="1"
+                value="1"
+                aria-required="true"
+                aria-describedby="ayuda-cantidad-combo error-cantidad-combo"
+              />
+              <span id="ayuda-cantidad-combo" class="help-text">
+                Ingresá cuántos combos querés calcular (mínimo 1).
+              </span>
+              <p
+                id="error-cantidad-combo"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </div>
           </div>
 
           <!-- Campos: Margen objetivo -->
@@ -523,6 +614,32 @@
                 hidden
               ></p>
             </div>
+
+            <div class="form-field" id="field-cantidad-target-margin">
+              <label for="input-cantidad-target-margin">
+                Cantidad de unidades
+              </label>
+              <input
+                type="number"
+                id="input-cantidad-target-margin"
+                name="quantity"
+                min="1"
+                step="1"
+                value="1"
+                aria-required="true"
+                aria-describedby="ayuda-cantidad-target-margin error-cantidad-target-margin"
+              />
+              <span id="ayuda-cantidad-target-margin" class="help-text">
+                Ingresá cuántas unidades querés calcular (mínimo 1).
+              </span>
+              <p
+                id="error-cantidad-target-margin"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </div>
           </div>
 
           <div class="form-actions">
@@ -556,6 +673,11 @@
         >
           <!-- ui.js populates: icon + text + classification class -->
         </div>
+
+        <!-- Rentability label and per-hundred phrase (Req 5) -->
+        <p id="clasificacion-label" class="classification-label" aria-live="polite"></p>
+        <p id="per-hundred-phrase" class="per-hundred-phrase"></p>
+        <p id="sub-minimum-line" class="sub-minimum-warning" hidden></p>
 
         <!-- Summary cards -->
         <div
@@ -713,10 +835,32 @@
           </div>
         </details>
 
+        <!-- 2x1 details section (Req 7) — shown only for 2x1 promotions -->
+        <div id="section-2x1-details" hidden aria-labelledby="heading-2x1">
+          <h3 id="heading-2x1">Por promoción (2x1)</h3>
+          <dl>
+            <dt>Ingreso por promoción</dt><dd id="2x1-operacion-ingreso">—</dd>
+            <dt>Costo por promoción</dt><dd id="2x1-operacion-costo">—</dd>
+            <dt>Ganancia/pérdida por promoción</dt><dd id="2x1-operacion-ganancia">—</dd>
+            <dt>Margen por promoción</dt><dd id="2x1-operacion-margen">—</dd>
+            <dt>Ganancia/pérdida promedio por unidad entregada</dt><dd id="2x1-por-unidad">—</dd>
+          </dl>
+        </div>
+
+        <!-- Operation totals section (Req 9) — shown only when quantity > 1 -->
+        <div id="section-operacion-completa" hidden aria-labelledby="heading-operacion">
+          <h3 id="heading-operacion">Operación completa</h3>
+          <dl>
+            <dt>Total ingresos</dt><dd id="operacion-total-ingresos">—</dd>
+            <dt>Total costos</dt><dd id="operacion-total-costos">—</dd>
+            <dt>Total ganancia/pérdida</dt><dd id="operacion-total-ganancia" class="total-ganancia">—</dd>
+          </dl>
+          <p id="operacion-comparacion-delta" class="comparison-row" hidden></p>
+        </div>
+
         <!-- Error dentro del bloque de resultados -->
         <div
-          id="resultado-error"
-          class="error-banner"
+          id="resultado-error"          class="error-banner"
           role="alert"
           aria-live="assertive"
           hidden
@@ -809,6 +953,8 @@
     <script src="js/formatter.js" defer></script>
     <script src="js/accessibility.js" defer></script>
     <script src="js/api.js" defer></script>
+    <script src="js/engine.bundle.js" defer></script>
+    <script src="js/manualClient.js" defer></script>
     <script src="js/ui.js" defer></script>
     <script src="js/app.js" defer></script>
   </body>

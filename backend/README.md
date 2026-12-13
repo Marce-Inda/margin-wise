@@ -735,3 +735,58 @@ sam deploy --s3-bucket <your-sam-bucket>
 - [Security and responsible use](/docs/04-seguridad-y-uso-responsable.md)
 - [Frontend setup](/frontend/README.md)
 - [Project root README](/README.md)
+
+---
+
+## Despliegue en AWS
+
+### 1. Selección de región
+
+Elegí una región que soporte Amazon Bedrock con acceso al modelo Claude. Al momento del MVP se recomienda `us-east-1` o `us-west-2`.
+
+```bash
+export AWS_REGION=us-east-1
+```
+
+### 2. Habilitar acceso al modelo Bedrock
+
+Desde la consola de AWS:
+1. Ir a **Amazon Bedrock → Model access**.
+2. Solicitar acceso a **Anthropic Claude 3 Haiku** (u otro modelo configurado en `BEDROCK_MODEL_ID`).
+3. Esperar aprobación (puede ser inmediata o tomar unos minutos).
+
+Sin este paso, el handler `interpretScenarioHandler` y `explainResultHandler` retornan 503.
+
+### 3. Cargar el catálogo demo en DynamoDB
+
+Después del primer `sam deploy`:
+
+```bash
+bash scripts/load-test-data.sh
+```
+
+El script carga los 3 productos de cafetería (`cafe_mediano`, `medialuna`, `cortado`) y los umbrales de rentabilidad en sus respectivas tablas.
+
+### 4. Configurar CORS con `FRONTEND_URL`
+
+En `backend/template.yaml`, el parámetro `FrontendUrl` define el origen permitido para CORS.
+Al desplegar, pasalo como parámetro o editá el valor `Default`:
+
+```bash
+sam deploy --parameter-overrides FrontendUrl=https://tu-dominio.com
+```
+
+### 5. Verificar el preflight CORS
+
+```bash
+curl -X OPTIONS https://<api-id>.execute-api.<region>.amazonaws.com/api/products \
+  -H "Origin: https://tu-dominio.com" \
+  -H "Access-Control-Request-Method: GET" \
+  -v
+```
+
+La respuesta debe incluir:
+```
+Access-Control-Allow-Origin: https://tu-dominio.com
+Access-Control-Allow-Methods: GET,POST,OPTIONS
+```

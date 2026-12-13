@@ -10,7 +10,8 @@
     "build:css": "echo 'CSS compiled'",
     "test": "jest",
     "test:watch": "jest --watch",
-    "lint": "eslint src/js --fix"
+    "lint": "eslint src/js --fix",
+    "build:engine": "node ../scripts/build-local-engine.js"
   },
   "keywords": [
     "pricing",

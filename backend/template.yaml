@@ -6,6 +6,18 @@ Description: >
   Defines Lambda functions, API Gateway, DynamoDB tables, and IAM roles
   for price and promotion simulation service.
 
+# API Route → Handler → api.js Method Mapping
+# GET  /api/products              → listProductsHandler      → APIClient.listProducts()
+# GET  /api/products/{productId}  → listProductsHandler      → APIClient.getProduct()
+# POST /api/products              → createProductHandler     → APIClient.createProduct()
+# POST /api/scenarios/discount    → calculateMarginHandler   → APIClient.simulateDiscount()
+#                                                            → APIClient.calculateMargin() [discount=0]
+# POST /api/scenarios/target-margin → calculateMarginHandler → APIClient.calculateTargetPrice()
+# POST /api/scenarios/2x1         → simulatePromotionHandler → APIClient.simulate2x1()
+# POST /api/scenarios/combo       → simulatePromotionHandler → APIClient.simulateCombo()
+# POST /api/query/interpret       → interpretScenarioHandler → APIClient.interpretQuery()
+# POST /api/query/explain         → explainResultHandler     → APIClient.explainResult()
+
 Metadata:
   AWS::ServerlessRepo::Application:
     Name: marginwise-mvp

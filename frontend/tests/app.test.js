@@ -136,10 +136,26 @@ function buildApp(apiOverrides = {}, uiOverrides = {}) {
   const mockApi = makeMockApi(apiOverrides);
   const mockUi = makeMockUi(uiOverrides);
 
+  // Mock ManualClient so app.js constructor doesn't fail
+  const mockManualClient = {
+    listProducts: jest.fn().mockResolvedValue([]),
+    calculateMargin: jest.fn().mockResolvedValue({}),
+    simulateDiscount: jest.fn().mockResolvedValue({}),
+    simulate2x1: jest.fn().mockResolvedValue({}),
+    simulateCombo: jest.fn().mockResolvedValue({}),
+    calculateTargetPrice: jest.fn().mockResolvedValue({}),
+  };
+
   // Inject globals so the constructor resolves them
   global.APIClient = jest.fn(() => mockApi);
   global.UIController = jest.fn(() => mockUi);
+  global.ManualClient = jest.fn(() => mockManualClient);
   global.AccessibilityUtils = mockA11y;
+
+  // Set apiBaseUrl so app enters AWS mode (activeClient === apiClient)
+  // This keeps existing tests working without modification.
+  global.window = global.window || {};
+  global.window.APP_CONFIG = { apiBaseUrl: 'http://test-api.local' };
 
   // Re-require the module so the class definition picks up fresh globals
   jest.resetModules();

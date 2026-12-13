@@ -24,6 +24,16 @@ class MarginWiseApp {
     this.currentResult = null;
     this.products = [];
     this.isLoading = false;
+
+    // Mode selection: 'manual' | 'aws'
+    this.mode = null;
+    this.activeClient = null;
+
+    // Always instantiate ManualClient so the 503 fallback is available in AWS mode too
+    this.manualClient = new ManualClient();
+
+    // Resolve mode immediately so activeClient is ready before init()
+    this._selectMode();
   }
 
   // ─── Bootstrap ────────────────────────────────────────────────────────────
@@ -33,6 +43,9 @@ class MarginWiseApp {
    * Called once on DOMContentLoaded.
    */
   async init() {
+    // _selectMode() already ran in the constructor; just apply UI changes here.
+    this._applyModeUI();
+
     // Skip-link and other page-level a11y setup
     if (typeof AccessibilityUtils !== 'undefined') {
       AccessibilityUtils.initializeSkipLink();
@@ -43,6 +56,51 @@ class MarginWiseApp {
     this._attachEventListeners();
 
     await this.loadProducts();
+  }
+
+  // ─── Mode selection ───────────────────────────────────────────────────────
+
+  /**
+   * Detect whether an API base URL is configured and set the active client.
+   * AWS mode: use APIClient (backed by Lambda / API Gateway).
+   * Manual mode: use ManualClient (browser-local engine, no network calls).
+   * @private
+   */
+  _selectMode() {
+    const apiBaseUrl =
+      (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.apiBaseUrl) ||
+      (typeof process !== 'undefined' && process.env && process.env.VITE_API_BASE_URL) ||
+      '';
+
+    if (apiBaseUrl) {
+      this.mode = 'aws';
+      this.activeClient = this.apiClient;
+    } else {
+      this.mode = 'manual';
+      this.activeClient = this.manualClient;
+    }
+  }
+
+  /**
+   * Adjust UI visibility based on the selected mode.
+   * Manual mode: hide the natural-language query form; show the manual form.
+   * AWS mode: leave default visibility (query form visible, manual form hidden).
+   * @private
+   */
+  _applyModeUI() {
+    if (this.mode !== 'manual') return;
+
+    const formConsulta = document.getElementById('form-consulta');
+    if (formConsulta) {
+      formConsulta.hidden = true;
+      formConsulta.setAttribute('aria-hidden', 'true');
+    }
+
+    const formManual = document.getElementById('form-manual');
+    if (formManual) {
+      formManual.hidden = false;
+      formManual.removeAttribute('aria-hidden');
+    }
   }
 
   // ─── Data loading ─────────────────────────────────────────────────────────
@@ -60,11 +118,20 @@ class MarginWiseApp {
     try {
       let response;
       try {
-        response = await this.apiClient.listProducts();
+        response = await this.activeClient.listProducts();
       } catch (apiError) {
         // Any connectivity or API error → fall back to embedded demo data
         console.warn('[app] API unavailable, loading fallback products:', apiError.message);
         response = await this._loadFallbackProducts();
+
+        // Show catalog fallback notice for 503 or network errors (Req 13 AC-2)
+        if (apiError.status === 503 || apiError.type === 'NetworkError') {
+          const catalogNotice = document.getElementById('local-fallback-notice');
+          if (catalogNotice) {
+            catalogNotice.textContent = 'Catálogo cargado localmente (el servidor no está disponible).';
+            catalogNotice.hidden = false;
+          }
+        }
       }
 
       // The API may return { products: [...] } or a bare array
@@ -86,8 +153,8 @@ class MarginWiseApp {
   }
 
   /**
-   * Load embedded demo products from the static JSON file.
-   * @returns {Promise<{ products: Array }>}
+   * Extend the loadProducts() catch block to show the catalog fallback notice.
+   * Falls back to embedded demo data and shows a notice banner.
    * @private
    */
   async _loadFallbackProducts() {
@@ -219,10 +286,10 @@ class MarginWiseApp {
 
     try {
       // interpretScenario calls POST /api/scenario/interpret (Bedrock)
+      // Always uses apiClient directly — Bedrock path, no local fallback available.
       const interpretation = await this.apiClient.interpretScenario(query, {
         productId: this.currentProductId,
       });
-
       // If Bedrock asks for clarification, surface the question instead of
       // proceeding with a low-confidence interpretation.
       if (interpretation.clarificationNeeded) {
@@ -269,8 +336,15 @@ class MarginWiseApp {
     this._clearResultsError();
 
     try {
+      const quantity = this._validateQuantity(formData, scenarioType);
+      if (quantity === null) {
+        this._setLoading(false);
+        return;
+      }
+
       const result = await this._executeFormScenario(scenarioType, formData);
       await this._presentResult(result);
+      this.ui.renderOperationTotals(result, quantity, scenarioType);
     } catch (err) {
       this._setLoading(false);
       console.error('[app] handleFormBasedScenario error:', err);
@@ -280,7 +354,75 @@ class MarginWiseApp {
     }
   }
 
-  // ─── Scenario execution ───────────────────────────────────────────────────
+  // ─── Quantity validation ──────────────────────────────────────────────────
+
+  /**
+   * Validate the quantity field for the given scenario type.
+   * Returns the parsed integer on success, or null if validation failed.
+   * Shows an inline error and does NOT throw.
+   *
+   * @param {FormData} formData
+   * @param {string} scenarioType
+   * @returns {number|null}
+   * @private
+   */
+  _validateQuantity(formData, scenarioType) {
+    const fieldMap = {
+      discount: 'input-cantidad-discount',
+      '2x1': 'input-cantidad-2x1',
+      combo: 'input-cantidad-combo',
+      'target-margin': 'input-cantidad-target-margin',
+    };
+    const fieldId = fieldMap[scenarioType] || 'input-cantidad-discount';
+    const raw = (formData.get('quantity') || '').trim();
+
+    // Empty value: default to 1 (matches the HTML default value="1")
+    if (raw === '' || raw === null) {
+      return 1;
+    }
+
+    const q = parseInt(raw, 10);
+
+    if (isNaN(q) || q < 1 || String(q) !== raw) {
+      this.ui.showError('La cantidad debe ser un número entero positivo (mínimo 1).', fieldId);
+      return null;
+    }
+
+    if (scenarioType === '2x1' && q % 2 !== 0) {
+      this.ui.showError(
+        'En 2x1 las unidades entregadas deben ser pares (mínimo 2).',
+        fieldId
+      );
+      return null;
+    }
+
+    return q;
+  }
+
+  /**
+   * Execute a call with 503/NetworkError fallback to ManualClient.
+   * Only active in AWS mode — in manual mode, awsCall and manualCall are identical.
+   *
+   * @param {Function} awsCall - Async function using this.activeClient
+   * @param {Function} manualCall - Async function using this.manualClient as fallback
+   * @returns {Promise<Object>}
+   * @private
+   */
+  async _executeWithFallback(awsCall, manualCall) {
+    if (this.mode !== 'aws') {
+      return awsCall();
+    }
+    try {
+      return await awsCall();
+    } catch (err) {
+      if (err.status === 503 || err.type === 'NetworkError') {
+        const result = await manualCall();
+        this.ui.showLocalFallbackNotice();
+        return result;
+      }
+      throw err;
+    }
+  }
 
   /**
    * Execute the scenario described by a Bedrock interpretation object.
@@ -290,33 +432,51 @@ class MarginWiseApp {
    * @private
    */
   async _executeIntent(interpretation) {
+    // If the interpret response already carries a computed result, use it directly
+    // without making a second simulation call (Req 12 AC-2).
+    if (interpretation.result && !interpretation.clarificationNeeded) {
+      return interpretation.result;
+    }
+
     const productId = interpretation.productId || this.currentProductId;
 
     switch (interpretation.intent) {
       case 'simulate_discount':
-        return this.apiClient.simulateDiscount(productId, interpretation.discountPercent ?? 0);
+        return this._executeWithFallback(
+          () => this.activeClient.simulateDiscount(productId, interpretation.discountPercent ?? 0),
+          () => this.manualClient.simulateDiscount(productId, interpretation.discountPercent ?? 0)
+        );
 
       case 'simulate_2x1':
       case 'simulate_promotion':
         if (interpretation.promotionType === 'combo') {
-          return this.apiClient.simulateCombo(
-            interpretation.productIds || [productId],
-            interpretation.quantities || [],
-            interpretation.comboDiscount || 0
+          const ids = interpretation.productIds || [productId];
+          const qtys = interpretation.quantities || [];
+          const disc = interpretation.comboDiscount || 0;
+          return this._executeWithFallback(
+            () => this.activeClient.simulateCombo(ids, qtys, disc),
+            () => this.manualClient.simulateCombo(ids, qtys, disc)
           );
         }
-        // Default promotion intent → 2x1
-        return this.apiClient.simulate2x1(productId);
-
-      case 'simulate_target_margin':
-        return this.apiClient.calculateTargetPrice(
-          productId,
-          interpretation.targetMarginPercent ?? 40
+        return this._executeWithFallback(
+          () => this.activeClient.simulate2x1(productId),
+          () => this.manualClient.simulate2x1(productId)
         );
+
+      case 'simulate_target_margin': {
+        const target = interpretation.targetMarginPercent ?? 40;
+        return this._executeWithFallback(
+          () => this.activeClient.calculateTargetPrice(productId, target),
+          () => this.manualClient.calculateTargetPrice(productId, target)
+        );
+      }
 
       case 'calculate_margin':
       default:
-        return this.apiClient.calculateMargin(productId);
+        return this._executeWithFallback(
+          () => this.activeClient.calculateMargin(productId),
+          () => this.manualClient.calculateMargin(productId)
+        );
     }
   }
 
@@ -334,14 +494,23 @@ class MarginWiseApp {
     switch (scenarioType) {
       case 'discount': {
         const discountPercent = parseFloat(formData.get('discountPercent'));
+        if (discountPercent === 100) {
+          throw new Error('Un descuento del 100 % resulta en precio $0, lo que no permite calcular el margen.');
+        }
         if (isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) {
           throw new Error('El descuento debe ser un número entre 0 y 100.');
         }
-        return this.apiClient.simulateDiscount(productId, discountPercent);
+        return this._executeWithFallback(
+          () => this.activeClient.simulateDiscount(productId, discountPercent),
+          () => this.manualClient.simulateDiscount(productId, discountPercent)
+        );
       }
 
       case '2x1':
-        return this.apiClient.simulate2x1(productId);
+        return this._executeWithFallback(
+          () => this.activeClient.simulate2x1(productId),
+          () => this.manualClient.simulate2x1(productId)
+        );
 
       case 'combo': {
         const comboProductIds = formData.getAll('comboProductIds');
@@ -349,7 +518,10 @@ class MarginWiseApp {
           throw new Error('Seleccioná al menos 2 productos para el combo.');
         }
         const comboDiscount = parseFloat(formData.get('comboDiscountPercent') || '0') || 0;
-        return this.apiClient.simulateCombo(comboProductIds, [], comboDiscount);
+        return this._executeWithFallback(
+          () => this.activeClient.simulateCombo(comboProductIds, [], comboDiscount),
+          () => this.manualClient.simulateCombo(comboProductIds, [], comboDiscount)
+        );
       }
 
       case 'target-margin': {
@@ -357,7 +529,10 @@ class MarginWiseApp {
         if (isNaN(targetMarginPercent) || targetMarginPercent < 0 || targetMarginPercent > 99.9) {
           throw new Error('El margen objetivo debe ser un número entre 0 y 99.9.');
         }
-        return this.apiClient.calculateTargetPrice(productId, targetMarginPercent);
+        return this._executeWithFallback(
+          () => this.activeClient.calculateTargetPrice(productId, targetMarginPercent),
+          () => this.manualClient.calculateTargetPrice(productId, targetMarginPercent)
+        );
       }
 
       default:
