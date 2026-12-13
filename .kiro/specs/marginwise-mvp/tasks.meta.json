@@ -187,6 +187,54 @@
         "chatSessionId": "sess_94d8c94e-d1d6-414d-ac64-adbdf82874a4",
         "timestamp": 1797120760409
       }
+    ],
+    "10.1 Create `frontend/src/js/api.js` - HTTP client for Lambda endpoints": [
+      {
+        "executionId": "cc9edb40-e263-443a-b593-6ab7c4cb921e",
+        "chatSessionId": "sess_571e717e-9b68-4648-889c-2569f1255d22",
+        "timestamp": 1797120916727
+      },
+      {
+        "executionId": "cc9edb40-e263-443a-b593-6ab7c4cb921e",
+        "chatSessionId": "sess_571e717e-9b68-4648-889c-2569f1255d22",
+        "timestamp": 1797121078139
+      }
+    ],
+    "10.2 Create `frontend/src/js/formatter.js` - currency and number formatting": [
+      {
+        "executionId": "468a403e-739e-45dc-9f49-5d819bc99145",
+        "chatSessionId": "sess_50236a8f-5be5-4ddf-b90c-4ef45957c4fa",
+        "timestamp": 1797121139788
+      },
+      {
+        "executionId": "468a403e-739e-45dc-9f49-5d819bc99145",
+        "chatSessionId": "sess_50236a8f-5be5-4ddf-b90c-4ef45957c4fa",
+        "timestamp": 1797121947205
+      }
+    ],
+    "11.1 Create `frontend/src/js/ui.js` - DOM rendering and manipulation": [
+      {
+        "executionId": "3461896b-c9c6-47cd-941d-86d5ea00dd20",
+        "chatSessionId": "sess_8fcc28bf-4ba7-4a0e-9112-5ce0937ee564",
+        "timestamp": 1797122090894
+      },
+      {
+        "executionId": "3461896b-c9c6-47cd-941d-86d5ea00dd20",
+        "chatSessionId": "sess_8fcc28bf-4ba7-4a0e-9112-5ce0937ee564",
+        "timestamp": 1797122195170
+      }
+    ],
+    "11.2 Create `frontend/src/js/accessibility.js` - accessibility utilities": [
+      {
+        "executionId": "626b5372-ef6d-423d-9df0-221ce282d481",
+        "chatSessionId": "sess_3b8a47f0-832c-4014-8ba2-3449f4a49bb5",
+        "timestamp": 1797122216122
+      },
+      {
+        "executionId": "626b5372-ef6d-423d-9df0-221ce282d481",
+        "chatSessionId": "sess_3b8a47f0-832c-4014-8ba2-3449f4a49bb5",
+        "timestamp": 1797122643366
+      }
     ]
   }
 }

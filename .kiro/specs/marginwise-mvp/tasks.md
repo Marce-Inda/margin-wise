@@ -252,7 +252,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 10. Implement Frontend API Client
 
-- [ ] 10.1 Create `frontend/src/js/api.js` - HTTP client for Lambda endpoints
+- [x] 10.1 Create `frontend/src/js/api.js` - HTTP client for Lambda endpoints
   - Implement APIClient class with constructor(baseUrl)
   - Implement `listProducts()` - GET /api/products/list
   - Implement `createProduct(productData)` - POST /api/products/create
@@ -263,7 +263,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Generate and send X-Request-ID header for tracing
   - _Requirements: RF-01, RF-04, RF-05, Req-13, Req-14, Req-15, Req-16_
 
-- [ ] 10.2 Create `frontend/src/js/formatter.js` - currency and number formatting
+- [x] 10.2 Create `frontend/src/js/formatter.js` - currency and number formatting
   - Implement `formatCurrency(value, currency)` - format 2500 as "$ 2.500,00" or "ARS 2,500"
   - Implement `formatPercent(value, decimals)` - format 46.5 as "46.5%"
   - Implement `formatDelta(value)` - show +/- with color indication
@@ -273,7 +273,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 11. Implement Frontend UI Controller
 
-- [ ] 11.1 Create `frontend/src/js/ui.js` - DOM rendering and manipulation
+- [x] 11.1 Create `frontend/src/js/ui.js` - DOM rendering and manipulation
   - Implement UIController class with constructor()
   - Implement `renderProductSelector(products)` - populate product list with accessible controls
   - Implement `renderResults(result)` - display comparison table, classification badge, delta
@@ -285,7 +285,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Implement `focusResults()` - programmatic focus for screen reader announcement
   - _Requirements: Req-9, Req-10, Req-11, Req-12 AC-5, Req-12 AC-6_
 
-- [ ] 11.2 Create `frontend/src/js/accessibility.js` - accessibility utilities
+- [x] 11.2 Create `frontend/src/js/accessibility.js` - accessibility utilities
   - Implement `announceToScreenReader(message, polite)` - use aria-live regions
   - Implement `linkErrorToField(fieldId, errorId)` - set aria-describedby
   - Implement `markFieldInvalid(fieldId, isInvalid)` - set aria-invalid

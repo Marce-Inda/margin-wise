@@ -1,53 +1,89 @@
 /**
  * MarginWise Accessibility Utilities
- * Screen reader support, keyboard navigation, and WCAG compliance helpers
+ * Screen reader support, keyboard navigation, and WCAG compliance helpers.
+ *
+ * Requirements:
+ *   Req-12 AC-5 — form errors linked via aria-describedby, aria-invalid
+ *   Req-12 AC-6 — result status announced via aria-live regions
+ *   Req-12 AC-7 — heading hierarchy and structural landmarks
  */
 
 const AccessibilityUtils = {
   /**
-   * Announce message to screen readers via aria-live region
-   * @param {string} message - Message to announce
-   * @param {string} polarity - 'polite' or 'assertive' (default: 'polite')
+   * Announce a message to screen readers via an aria-live region.
+   *
+   * Uses the existing #status-announcer / #error-announcer elements defined
+   * in index.html when available; falls back to creating a hidden live region.
+   *
+   * @param {string}          message - Message to announce
+   * @param {boolean|string}  polite  - true/'polite' → aria-live="polite" (default);
+   *                                    false/'assertive' → aria-live="assertive"
+   *
+   * Requirement: Req-12 AC-6
    */
-  announceToScreenReader(message, polarity = 'polite') {
-    let region = document.getElementById('sr-live-region');
+  announceToScreenReader(message, polite = true) {
+    // Normalise: accept boolean (spec) or legacy string ('polite'/'assertive')
+    const isPolite = polite === true || polite === 'polite';
+    const polarity = isPolite ? 'polite' : 'assertive';
+
+    // Prefer the pre-existing live regions from index.html
+    const regionId = isPolite ? 'status-announcer' : 'error-announcer';
+    let region = document.getElementById(regionId);
 
     if (!region) {
-      region = document.createElement('div');
-      region.id = 'sr-live-region';
-      region.className = 'sr-only';
-      region.setAttribute('aria-atomic', 'true');
-      region.setAttribute('role', 'status');
-      document.body.appendChild(region);
+      // Fall back to a shared dynamic region (useful outside the main HTML page)
+      const fallbackId = 'sr-live-region';
+      region = document.getElementById(fallbackId);
+
+      if (!region) {
+        region = document.createElement('div');
+        region.id = fallbackId;
+        region.className = 'sr-only';
+        region.setAttribute('aria-atomic', 'true');
+        region.setAttribute('role', isPolite ? 'status' : 'alert');
+        document.body.appendChild(region);
+      }
+
+      region.setAttribute('aria-live', polarity);
     }
 
-    region.setAttribute('aria-live', polarity);
-    region.textContent = message;
+    // Clear first so identical consecutive messages still trigger re-announcement
+    region.textContent = '';
+    setTimeout(() => {
+      region.textContent = message;
+    }, 50);
   },
 
   /**
-   * Link error message to form field via aria-describedby
-   * @param {string} fieldId - ID of form field
-   * @param {string} errorId - ID of error message element
+   * Associate an error element with a form field via aria-describedby.
+   * Does not set aria-invalid — use markFieldInvalid() separately for that.
+   *
+   * @param {string} fieldId - ID of the form field
+   * @param {string} errorId - ID of the error message element
+   *
+   * Requirement: Req-12 AC-5
    */
   linkErrorToField(fieldId, errorId) {
     const field = document.getElementById(fieldId);
     const errorElement = document.getElementById(errorId);
 
-    if (field && errorElement) {
-      field.setAttribute('aria-describedby', errorId);
-      field.setAttribute('aria-invalid', 'true');
+    if (!field || !errorElement) return;
 
-      if (!field.classList.contains('invalid')) {
-        field.classList.add('invalid');
-      }
+    // Append errorId to aria-describedby only if not already listed
+    const existing = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (!existing.includes(errorId)) {
+      existing.push(errorId);
+      field.setAttribute('aria-describedby', existing.join(' '));
     }
   },
 
   /**
-   * Mark field as invalid or valid
-   * @param {string} fieldId - ID of form field
-   * @param {boolean} isInvalid - True to mark invalid, false to clear
+   * Set aria-invalid on a form field.
+   *
+   * @param {string}  fieldId   - ID of the form field
+   * @param {boolean} isInvalid - true to mark invalid, false to clear
+   *
+   * Requirement: Req-12 AC-5
    */
   markFieldInvalid(fieldId, isInvalid = true) {
     const field = document.getElementById(fieldId);
@@ -64,46 +100,68 @@ const AccessibilityUtils = {
   },
 
   /**
-   * Create accessible label for custom control
+   * Add an aria-label to a custom control that has no visible label.
+   * Skips assignment if the element already has an aria-label (non-destructive).
+   *
    * @param {HTMLElement} element - Element to label
-   * @param {string} label - Label text
+   * @param {string}      label   - Accessible label text
+   *
+   * Requirement: Req-12 AC-7
    */
   createAriaLabel(element, label) {
     if (!element) return;
 
-    // Try to find or create associated label
-    const id = element.id || `control-${Math.random().toString(36).substr(2, 9)}`;
-    element.id = id;
+    // Ensure the element has an id (required for some AT pairing patterns)
+    if (!element.id) {
+      element.id = `control-${Math.random().toString(36).substr(2, 9)}`;
+    }
 
-    // Add aria-label if no visible label
+    // Non-destructive: only set if no label exists yet
     if (!element.getAttribute('aria-label')) {
       element.setAttribute('aria-label', label);
     }
   },
 
   /**
-   * Set focus management for container
-   * @param {HTMLElement} container - Container element
-   * @param {HTMLElement} initialFocus - Element to focus first
+   * Move keyboard focus to a target within a container.
+   *
+   * @param {HTMLElement}        container    - Wrapping container element
+   * @param {HTMLElement|string} initialFocus - Element or CSS selector to focus.
+   *                                            Falls back to first interactive
+   *                                            element if null/not found.
+   *
+   * Requirement: Req-12 AC-6
    */
   setFocusManagement(container, initialFocus = null) {
     if (!container) return;
 
-    // Make container focusable for accessibility
-    if (!container.hasAttribute('tabindex')) {
-      container.setAttribute('tabindex', '-1');
+    // Resolve selector string to element
+    let target = null;
+    if (typeof initialFocus === 'string') {
+      target = container.querySelector(initialFocus) || document.querySelector(initialFocus);
+    } else if (initialFocus instanceof Element) {
+      target = initialFocus;
     }
 
-    // Focus initial element if provided
-    if (initialFocus) {
-      initialFocus.focus();
+    if (target) {
+      // Make non-interactive elements programmatically focusable
+      if (!target.hasAttribute('tabindex')) {
+        target.setAttribute('tabindex', '-1');
+      }
+      target.focus();
     } else {
-      // Focus on first interactive element
+      // Fall back to first interactive descendant
       const interactive = container.querySelector(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
       );
       if (interactive) {
         interactive.focus();
+      } else {
+        // Last resort: focus the container itself
+        if (!container.hasAttribute('tabindex')) {
+          container.setAttribute('tabindex', '-1');
+        }
+        container.focus();
       }
     }
   },

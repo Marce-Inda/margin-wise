@@ -1,417 +1,729 @@
 /**
- * MarginWise UI Controller
- * Handles DOM rendering and user interface updates
+ * MarginWise UIController
+ * Handles all DOM rendering and manipulation for the MVP frontend.
+ *
+ * Responsibilities:
+ *   - Render the product selector (Req-13 AC-1)
+ *   - Render comparison table and classification badge (Req-9, Req-10)
+ *   - Display Bedrock explanation text (Req-11)
+ *   - Show manual fallback form when Bedrock is unavailable (Req-11 AC-3)
+ *   - Display accessible error messages with aria-invalid / aria-describedby (Req-12 AC-5)
+ *   - Move keyboard focus to results for screen reader announcement (Req-12 AC-6)
+ *
+ * Uses formatter.js utilities: formatCurrency, formatPercent, formatDelta
+ * Works with the static DOM structure defined in index.html.
  */
 
+/* global MarginWiseFormatter */
+
 class UIController {
+  /**
+   * Initialize the controller and cache references to key DOM elements.
+   * All element lookups happen once here so methods don't repeatedly query.
+   */
   constructor() {
-    this.formatter = typeof Formatter !== 'undefined' ? Formatter : null;
+    // Product selection
+    this.productRadioGroup = document.getElementById('product-radio-group');
+    this.errorProductoEl = document.getElementById('error-producto');
+
+    // Results section
+    this.sectionResultados = document.getElementById('section-resultados');
+    this.headingResultados = document.getElementById('heading-resultados');
+    this.clasificacionBadge = document.getElementById('clasificacion-badge');
+    this.resultadoResumen = document.getElementById('resultado-resumen');
+
+    // Comparison table cells
+    this.basePrecio = document.getElementById('base-precio');
+    this.escenarioPrecio = document.getElementById('escenario-precio');
+    this.deltaPrecio = document.getElementById('delta-precio');
+
+    this.baseCosto = document.getElementById('base-costo');
+    this.escenarioCosto = document.getElementById('escenario-costo');
+    this.deltaCosto = document.getElementById('delta-costo');
+
+    this.baseGanancia = document.getElementById('base-ganancia');
+    this.escenarioGanancia = document.getElementById('escenario-ganancia');
+    this.deltaGanancia = document.getElementById('delta-ganancia');
+
+    this.baseMargen = document.getElementById('base-margen');
+    this.escenarioMargen = document.getElementById('escenario-margen');
+    this.deltaMargen = document.getElementById('delta-margen');
+
+    // Calculation details
+    this.detalleFormula = document.getElementById('detalle-formula');
+    this.detalleVersion = document.getElementById('detalle-version');
+    this.detalleUmbralSafe = document.getElementById('detalle-umbral-safe');
+    this.detalleUmbralCaution = document.getElementById('detalle-umbral-caution');
+    this.detalleTimestamp = document.getElementById('detalle-timestamp');
+
+    // Error banner inside results section
+    this.resultadoError = document.getElementById('resultado-error');
+    this.resultadoErrorMensaje = document.getElementById('resultado-error-mensaje');
+
+    // Explanation section
+    this.sectionExplicacion = document.getElementById('section-explicacion');
+    this.explicacionContenido = document.getElementById('explicacion-contenido');
+    this.btnVerMasExplicacion = document.getElementById('btn-ver-mas-explicacion');
+    this.explicacionCompleta = document.getElementById('explicacion-completa');
+
+    // Fallback form
+    this.fallbackNotice = document.getElementById('fallback-notice');
+    this.formManual = document.getElementById('form-manual');
+    this.formConsulta = document.getElementById('form-consulta');
+
+    // ARIA live regions
+    this.statusAnnouncer = document.getElementById('status-announcer');
+    this.errorAnnouncer = document.getElementById('error-announcer');
+
+    // Resolve formatter — works whether loaded via <script> or CommonJS (tests)
+    this._fmt = this._resolveFormatter();
   }
 
   /**
-   * Render product selector with accessible controls
-   * @param {Array} products - Array of product objects
-   * @param {string} containerId - ID of container element
+   * Resolve the formatter module.
+   * In browser environments the formatter attaches to globalThis.MarginWiseFormatter.
+   * In CommonJS test environments it may be injected as this._fmt by the test suite.
+   *
+   * @returns {{ formatCurrency, formatPercent, formatDelta }}
    */
-  renderProductSelector(products, containerId = 'product-selector') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
+  _resolveFormatter() {
+    if (typeof MarginWiseFormatter !== 'undefined') {
+      return MarginWiseFormatter;
+    }
+    // Node.js / Jest environment — module may be pre-injected; return a no-op guard.
+    return {
+      formatCurrency: (v) => (typeof v === 'number' && !isNaN(v) ? String(v) : '—'),
+      formatPercent: (v, d = 1) => (typeof v === 'number' && !isNaN(v) ? `${v.toFixed(d)}%` : '—'),
+      formatDelta: (v) =>
+        typeof v === 'number' && !isNaN(v)
+          ? { text: v > 0 ? `+${v}` : String(v), sign: v > 0 ? 'positive' : v < 0 ? 'negative' : 'neutral' }
+          : { text: '—', sign: 'neutral' },
+    };
+  }
 
-    const fieldset = document.createElement('fieldset');
-    fieldset.innerHTML = '<legend>Seleccione un producto</legend>';
+  // ─── Product Selector ─────────────────────────────────────────────────────
+
+  /**
+   * Populate the product radio group with accessible radio buttons.
+   * Each button shows the product name and its current margin percentage.
+   *
+   * @param {Array<{ productId: string, name: string, price: number, currentMarginPercent: number, currency?: string }>} products
+   */
+  renderProductSelector(products) {
+    if (!this.productRadioGroup || !Array.isArray(products) || products.length === 0) {
+      return;
+    }
+
+    // Clear any dynamically-added options (keep static ones if present for SSR compatibility)
+    // The HTML already has three static radio buttons; if the API returns a fresh list we
+    // replace them so the two sources stay in sync.
+    this.productRadioGroup.innerHTML = '';
 
     products.forEach((product) => {
+      const { productId, name, price, currentMarginPercent, currency = 'ARS' } = product;
+
+      const inputId = `producto-${productId}`;
+      const descId = `desc-${productId}`;
+
+      // Label wrapper
       const label = document.createElement('label');
       label.className = 'radio-label';
+      label.setAttribute('for', inputId);
 
+      // Radio input
       const input = document.createElement('input');
       input.type = 'radio';
-      input.name = 'product';
-      input.value = product.productId;
-      input.required = true;
-      input.setAttribute('aria-label', `${product.name} - $${(product.price / 100).toFixed(2)}`);
+      input.id = inputId;
+      input.name = 'productId';
+      input.value = productId;
+      input.setAttribute('aria-describedby', descId);
 
+      // Text container
       const span = document.createElement('span');
-      span.textContent = `${product.name}`;
+      span.className = 'radio-text';
 
+      // Product name
+      const strong = document.createElement('strong');
+      strong.textContent = name;
+
+      // Price + margin description
+      const descSpan = document.createElement('span');
+      descSpan.id = descId;
+      descSpan.className = 'product-price';
+
+      const formattedPrice = this._fmt.formatCurrency(price, currency);
+      const marginText =
+        typeof currentMarginPercent === 'number' && !isNaN(currentMarginPercent)
+          ? ` · Margen: ${this._fmt.formatPercent(currentMarginPercent)}`
+          : '';
+
+      descSpan.textContent = `${formattedPrice}${marginText}`;
+
+      span.appendChild(strong);
+      span.appendChild(descSpan);
       label.appendChild(input);
       label.appendChild(span);
-      fieldset.appendChild(label);
-    });
 
-    container.innerHTML = '';
-    container.appendChild(fieldset);
+      this.productRadioGroup.appendChild(label);
+    });
+  }
+
+  // ─── Results ──────────────────────────────────────────────────────────────
+
+  /**
+   * Display the full result set: classification badge, summary cards,
+   * comparison table, and formula details.
+   *
+   * @param {Object} result - Result_Contract from the API
+   * @param {Object} result.base  - { price, cost, profit, marginPercent }
+   * @param {Object} result.scenario - { price, cost, profit, marginPercent }
+   * @param {string} result.classification - "profitable" | "profitable_reduced_margin" | "unprofitable"
+   * @param {Object} result.delta - { profitPerUnit, marginPoints }
+   * @param {string} [result.formulaVersion]
+   * @param {Object} [result.thresholdsUsed] - { safe, caution }
+   * @param {string} [result.timestamp]
+   * @param {string} [result.currency='ARS']
+   */
+  renderResults(result) {
+    if (!result) return;
+
+    // Render sub-components
+    this.renderClassificationBadge(result.classification);
+    this._renderSummaryCards(result);
+    this.renderComparisonTable(result);
+    this._renderFormulaDetails(result);
+
+    // Reveal the results section (it starts hidden in the HTML)
+    if (this.sectionResultados) {
+      this.sectionResultados.hidden = false;
+    }
+
+    // Hide any stale error banner
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    // Announce to screen readers via polite live region
+    this._announce('Los resultados del escenario están disponibles.', 'polite');
   }
 
   /**
-   * Render comparison table with scenario results
-   * @param {Object} result - Result contract from API
-   * @param {string} containerId - ID of container element
+   * Render summary metric cards above the comparison table.
+   * Shows price, total cost, profit, and margin for the scenario.
+   *
+   * @private
    */
-  renderComparisonTable(result, containerId = 'results-table') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
+  _renderSummaryCards(result) {
+    if (!this.resultadoResumen) return;
 
-    if (!result || !result.base || !result.scenario) {
-      this.showError('Resultado inválido', containerId);
+    const { scenario, classification, currency = 'ARS' } = result;
+    if (!scenario) return;
+
+    const classInfo = this._classificationMeta(classification);
+
+    this.resultadoResumen.innerHTML = `
+      <div class="summary-card">
+        <span class="summary-label">Precio de venta</span>
+        <span class="summary-value">${this._fmt.formatCurrency(scenario.price, currency)}</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Costo total</span>
+        <span class="summary-value">${this._fmt.formatCurrency(scenario.cost, currency)}</span>
+      </div>
+      <div class="summary-card summary-card--highlight" data-classification="${classification}">
+        <span class="summary-label">Ganancia por unidad</span>
+        <span class="summary-value" style="color: ${classInfo.color}">
+          ${this._fmt.formatCurrency(scenario.profit, currency)}
+        </span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Margen</span>
+        <span class="summary-value">${this._fmt.formatPercent(scenario.marginPercent)}</span>
+      </div>
+    `;
+  }
+
+  /**
+   * Render formula version, thresholds, and timestamp in the expandable details section.
+   *
+   * @private
+   */
+  _renderFormulaDetails(result) {
+    const { formulaVersion, thresholdsUsed, timestamp } = result;
+
+    if (this.detalleFormula) {
+      this.detalleFormula.textContent =
+        'costo_base + comisión = costo_total; ganancia = precio − costo_total; margen = ganancia / precio × 100';
+    }
+    if (this.detalleVersion) {
+      this.detalleVersion.textContent = formulaVersion || '1.0';
+    }
+    if (this.detalleUmbralSafe && thresholdsUsed) {
+      this.detalleUmbralSafe.textContent = `${thresholdsUsed.safe ?? 40}%`;
+    }
+    if (this.detalleUmbralCaution && thresholdsUsed) {
+      this.detalleUmbralCaution.textContent = `${thresholdsUsed.caution ?? 20}%`;
+    }
+    if (this.detalleTimestamp) {
+      const ts = timestamp ? new Date(timestamp) : new Date();
+      this.detalleTimestamp.textContent = ts.toLocaleString('es-AR');
+    }
+  }
+
+  // ─── Classification Badge ─────────────────────────────────────────────────
+
+  /**
+   * Render a classification badge with icon, text label, and color.
+   * Never relies on color alone — always includes a text label (WCAG 1.4.1).
+   *
+   * @param {'profitable'|'profitable_reduced_margin'|'unprofitable'} classification
+   */
+  renderClassificationBadge(classification) {
+    if (!this.clasificacionBadge) return;
+
+    // Remove any existing classification classes
+    this.clasificacionBadge.classList.remove(
+      'badge--profitable',
+      'badge--reduced-margin',
+      'badge--unprofitable'
+    );
+
+    const meta = this._classificationMeta(classification);
+
+    this.clasificacionBadge.className = `classification-badge ${meta.cssClass}`;
+    this.clasificacionBadge.setAttribute('aria-label', `Rentabilidad: ${meta.label}`);
+
+    this.clasificacionBadge.innerHTML = `
+      <span class="badge-icon" aria-hidden="true">${meta.icon}</span>
+      <span class="badge-text">${meta.label}</span>
+    `;
+  }
+
+  /**
+   * Return display metadata for a classification value.
+   *
+   * @param {string} classification
+   * @returns {{ icon: string, label: string, cssClass: string, color: string }}
+   * @private
+   */
+  _classificationMeta(classification) {
+    switch (classification) {
+      case 'profitable':
+        return {
+          icon: '✓',
+          label: 'Rentable',
+          cssClass: 'badge--profitable',
+          color: 'var(--color-profitable)',
+        };
+      case 'profitable_reduced_margin':
+        return {
+          icon: '⚠',
+          label: 'Margen reducido',
+          cssClass: 'badge--reduced-margin',
+          color: 'var(--color-reduced-margin)',
+        };
+      case 'unprofitable':
+        return {
+          icon: '✗',
+          label: 'No rentable',
+          cssClass: 'badge--unprofitable',
+          color: 'var(--color-unprofitable)',
+        };
+      default:
+        return {
+          icon: '?',
+          label: 'Sin clasificar',
+          cssClass: '',
+          color: 'var(--text-secondary)',
+        };
+    }
+  }
+
+  // ─── Comparison Table ─────────────────────────────────────────────────────
+
+  /**
+   * Populate the comparison table with base, scenario, and delta values.
+   * Rows: Price, Total Cost, Profit per unit, Margin %.
+   *
+   * @param {Object} result - Result_Contract
+   */
+  renderComparisonTable(result) {
+    if (!result || !result.base || !result.scenario) return;
+
+    const { base, scenario, delta, currency = 'ARS' } = result;
+
+    // --- Precio de venta ---
+    this._setTableCell(this.basePrecio, this._fmt.formatCurrency(base.price, currency));
+    this._setTableCell(this.escenarioPrecio, this._fmt.formatCurrency(scenario.price, currency));
+    this._setDeltaCell(this.deltaPrecio, delta ? delta.price : scenario.price - base.price, true);
+
+    // --- Costo total ---
+    this._setTableCell(this.baseCosto, this._fmt.formatCurrency(base.cost, currency));
+    this._setTableCell(this.escenarioCosto, this._fmt.formatCurrency(scenario.cost, currency));
+    // Cost delta: a decrease (negative) is neutral/good; we invert sign styling
+    const costDelta = delta ? (delta.cost !== undefined ? delta.cost : scenario.cost - base.cost) : scenario.cost - base.cost;
+    this._setDeltaCell(this.deltaCosto, costDelta, false /* lower cost is not "positive" for color */);
+
+    // --- Ganancia por unidad ---
+    this._setTableCell(this.baseGanancia, this._fmt.formatCurrency(base.profit, currency));
+    this._setTableCell(this.escenarioGanancia, this._fmt.formatCurrency(scenario.profit, currency));
+    const profitDelta = delta ? delta.profitPerUnit : scenario.profit - base.profit;
+    this._setDeltaCell(this.deltaGanancia, profitDelta, true);
+
+    // --- Margen % ---
+    this._setTableCell(this.baseMargen, this._fmt.formatPercent(base.marginPercent));
+    this._setTableCell(this.escenarioMargen, this._fmt.formatPercent(scenario.marginPercent));
+    const marginDelta = delta ? delta.marginPoints : scenario.marginPercent - base.marginPercent;
+    this._setDeltaCell(this.deltaMargen, marginDelta, true);
+  }
+
+  /**
+   * Set plain text content on a table cell.
+   *
+   * @param {HTMLElement|null} cell
+   * @param {string} text
+   * @private
+   */
+  _setTableCell(cell, text) {
+    if (!cell) return;
+    cell.textContent = text;
+    // Remove any stale delta classes
+    cell.classList.remove('delta--positive', 'delta--negative', 'delta--neutral');
+  }
+
+  /**
+   * Set a delta cell: formats value with +/- prefix and applies color class.
+   *
+   * @param {HTMLElement|null} cell
+   * @param {number} rawDelta - Numeric difference (can be positive, negative, zero)
+   * @param {boolean} positiveIsGood - Whether positive delta should be styled green
+   * @private
+   */
+  _setDeltaCell(cell, rawDelta, positiveIsGood) {
+    if (!cell) return;
+
+    const { text, sign } = this._fmt.formatDelta(rawDelta);
+    cell.textContent = text;
+
+    // Remove all delta classes before re-applying
+    cell.classList.remove('delta--positive', 'delta--negative', 'delta--neutral');
+
+    if (sign === 'neutral') {
+      cell.classList.add('delta--neutral');
+    } else if (positiveIsGood) {
+      cell.classList.add(sign === 'positive' ? 'delta--positive' : 'delta--negative');
+    } else {
+      // For cost: a negative delta (cost went down) is good
+      cell.classList.add(sign === 'negative' ? 'delta--positive' : 'delta--negative');
+    }
+  }
+
+  // ─── Explanation ──────────────────────────────────────────────────────────
+
+  /**
+   * Display Bedrock explanation text and recommendation.
+   * If explanation is null/undefined, hides the explanation section.
+   *
+   * @param {{ explanation: string, recommendation: string, sentiment?: 'positive'|'neutral'|'negative' }|null} explanationData
+   */
+  renderExplanation(explanationData) {
+    if (!this.sectionExplicacion) return;
+
+    if (!explanationData || !explanationData.explanation) {
+      this.sectionExplicacion.hidden = true;
       return;
     }
 
-    const currency = result.base.currency || 'ARS';
+    const { explanation, recommendation, sentiment } = explanationData;
 
-    const table = document.createElement('table');
-    table.className = 'comparison-table';
-    table.setAttribute('role', 'grid');
+    // Apply sentiment class for optional visual treatment
+    this.sectionExplicacion.className = 'section-explicacion';
+    if (sentiment) {
+      this.sectionExplicacion.classList.add(`sentiment--${sentiment}`);
+    }
 
-    // Header row
-    const thead = document.createElement('thead');
-    const headerRow = document.createElement('tr');
-    ['Métrica', 'Actual', 'Escenario', 'Cambio'].forEach((header) => {
-      const th = document.createElement('th');
-      th.textContent = header;
-      th.setAttribute('scope', 'col');
-      headerRow.appendChild(th);
-    });
-    thead.appendChild(headerRow);
-    table.appendChild(thead);
+    // Build explanation content
+    let html = `<p class="explanation-text">${this._escapeHtml(explanation)}</p>`;
 
-    // Data rows
-    const tbody = document.createElement('tbody');
-    const rows = [
-      {
-        label: 'Precio',
-        base: result.base.price,
-        scenario: result.scenario.price,
-        format: 'currency',
-        currency,
-      },
-      {
-        label: 'Costo',
-        base: result.base.cost,
-        scenario: result.scenario.cost,
-        format: 'currency',
-        currency,
-      },
-      {
-        label: 'Ganancia',
-        base: result.base.profit,
-        scenario: result.scenario.profit,
-        format: 'currency',
-        currency,
-      },
-      {
-        label: 'Margen %',
-        base: result.base.marginPercent,
-        scenario: result.scenario.marginPercent,
-        format: 'percent',
-      },
-    ];
+    if (recommendation) {
+      html += `<p class="explanation-recommendation"><strong>Recomendación:</strong> ${this._escapeHtml(recommendation)}</p>`;
+    }
 
-    rows.forEach((row) => {
-      const tr = document.createElement('tr');
+    // Decide whether to truncate (> ~500 chars: show first 500, reveal rest on "Ver más")
+    const TRUNCATE_AT = 500;
+    if (explanation.length > TRUNCATE_AT) {
+      const preview = explanation.substring(0, TRUNCATE_AT);
+      const rest = explanation.substring(TRUNCATE_AT);
 
-      const labelTd = document.createElement('td');
-      labelTd.setAttribute('scope', 'row');
-      labelTd.textContent = row.label;
-      tr.appendChild(labelTd);
+      this.explicacionContenido.innerHTML = `
+        <p class="explanation-text">
+          <span id="explicacion-preview">${this._escapeHtml(preview)}&hellip;</span>
+        </p>
+        ${recommendation ? `<p class="explanation-recommendation"><strong>Recomendación:</strong> ${this._escapeHtml(recommendation)}</p>` : ''}
+      `;
 
-      if (this.formatter) {
-        const formatted = this.formatter.formatTableRow(row);
-        [formatted.base, formatted.scenario, formatted.delta].forEach((value) => {
-          const td = document.createElement('td');
-          td.textContent = value;
-          tr.appendChild(td);
-        });
-      } else {
-        // Fallback formatting
-        [row.base, row.scenario].forEach((value) => {
-          const td = document.createElement('td');
-          td.textContent = value.toFixed(2);
-          tr.appendChild(td);
-        });
+      if (this.explicacionCompleta) {
+        this.explicacionCompleta.innerHTML = `<p>${this._escapeHtml(rest)}</p>`;
+        this.explicacionCompleta.hidden = true;
       }
 
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-
-    container.innerHTML = '';
-    container.appendChild(table);
-  }
-
-  /**
-   * Render classification badge
-   * @param {string} classification - Classification enum
-   * @param {string} containerId - ID of container element
-   */
-  renderClassificationBadge(classification, containerId = 'classification-badge') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const badge = document.createElement('div');
-    badge.className = `classification-badge ${classification}`;
-
-    const icon = document.createElement('span');
-    icon.className = 'classification-icon';
-    if (this.formatter) {
-      icon.textContent = this.formatter.getClassificationIcon(classification);
-      badge.textContent = this.formatter.getClassificationText(classification);
+      if (this.btnVerMasExplicacion) {
+        this.btnVerMasExplicacion.hidden = false;
+        this.btnVerMasExplicacion.setAttribute('aria-expanded', 'false');
+        this.btnVerMasExplicacion.onclick = () => this._toggleExplanation();
+      }
     } else {
-      badge.textContent = classification;
-    }
+      this.explicacionContenido.innerHTML = html;
 
-    container.innerHTML = '';
-    container.appendChild(badge);
-  }
-
-  /**
-   * Render natural language explanation
-   * @param {string} explanation - Explanation text from Bedrock
-   * @param {string} containerId - ID of container element
-   */
-  renderExplanation(explanation, containerId = 'explanation') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    if (!explanation) {
-      container.innerHTML = '';
-      return;
-    }
-
-    const div = document.createElement('div');
-    div.className = 'explanation-text';
-    div.setAttribute('role', 'complementary');
-    div.setAttribute('aria-label', 'Explicación de resultados');
-
-    // Limit to 1000 characters
-    let text = explanation.substring(0, 1000);
-    if (explanation.length > 1000) {
-      text += '... ';
-      const showMore = document.createElement('button');
-      showMore.textContent = 'Ver más';
-      showMore.className = 'btn-small';
-      showMore.onclick = () => {
-        div.textContent = explanation;
-      };
-      div.textContent = text;
-      div.appendChild(showMore);
-    } else {
-      div.textContent = text;
-    }
-
-    container.innerHTML = '';
-    container.appendChild(div);
-  }
-
-  /**
-   * Show error message linked to form field
-   * @param {string} message - Error message text
-   * @param {string} fieldName - Field name for aria-describedby (optional)
-   * @param {string} containerId - ID of container element
-   */
-  showError(message, fieldName = null, containerId = 'error-message') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const errorDiv = document.createElement('div');
-    errorDiv.className = 'error-message';
-    errorDiv.setAttribute('role', 'alert');
-    errorDiv.setAttribute('aria-live', 'assertive');
-    errorDiv.id = 'error-' + Math.random().toString(36).substr(2, 9);
-
-    const text = document.createElement('span');
-    text.textContent = message;
-    errorDiv.appendChild(text);
-
-    container.innerHTML = '';
-    container.appendChild(errorDiv);
-
-    // Link error to field if specified
-    if (fieldName) {
-      const field = document.querySelector(`[name="${fieldName}"]`);
-      if (field) {
-        field.setAttribute('aria-invalid', 'true');
-        field.setAttribute('aria-describedby', errorDiv.id);
+      if (this.btnVerMasExplicacion) {
+        this.btnVerMasExplicacion.hidden = true;
+      }
+      if (this.explicacionCompleta) {
+        this.explicacionCompleta.hidden = true;
       }
     }
+
+    this.sectionExplicacion.hidden = false;
   }
 
   /**
-   * Show loading state
-   * @param {string} message - Loading message
-   * @param {string} containerId - ID of container element
+   * Toggle the full explanation section when the user clicks "Ver más".
+   * @private
    */
-  showLoading(message = 'Calculando...', containerId = 'results-container') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
+  _toggleExplanation() {
+    if (!this.explicacionCompleta || !this.btnVerMasExplicacion) return;
 
-    const loader = document.createElement('div');
-    loader.className = 'loading-state';
+    const isExpanded = this.btnVerMasExplicacion.getAttribute('aria-expanded') === 'true';
 
-    const spinner = document.createElement('div');
-    spinner.className = 'spinner';
-
-    const text = document.createElement('p');
-    text.textContent = message;
-    text.setAttribute('aria-live', 'polite');
-
-    loader.appendChild(spinner);
-    loader.appendChild(text);
-
-    container.innerHTML = '';
-    container.appendChild(loader);
+    this.explicacionCompleta.hidden = isExpanded;
+    this.btnVerMasExplicacion.setAttribute('aria-expanded', String(!isExpanded));
+    this.btnVerMasExplicacion.textContent = isExpanded
+      ? 'Ver explicación completa'
+      : 'Ocultar explicación';
   }
 
-  /**
-   * Clear all results and messages
-   * @param {string} containerId - ID of container element
-   */
-  clearResults(containerId = 'results-container') {
-    const container = document.getElementById(containerId);
-    if (container) {
-      container.innerHTML = '';
-    }
-  }
+  // ─── Fallback Form ────────────────────────────────────────────────────────
 
   /**
-   * Show result container
-   * @param {Object} result - Result contract
-   * @param {string} explanation - Optional explanation text
-   * @param {string} containerId - ID of container element
-   */
-  showResults(result, explanation = '', containerId = 'results-container') {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const resultDiv = document.createElement('div');
-    resultDiv.className = 'result-container';
-    resultDiv.setAttribute('role', 'region');
-    resultDiv.setAttribute('aria-label', 'Resultados de la simulación');
-
-    // Add classification badge
-    if (result.classification) {
-      const badgeDiv = document.createElement('div');
-      badgeDiv.id = 'temp-classification';
-      resultDiv.appendChild(badgeDiv);
-    }
-
-    // Add comparison table
-    const tableDiv = document.createElement('div');
-    tableDiv.id = 'temp-table';
-    resultDiv.appendChild(tableDiv);
-
-    // Add explanation if available
-    if (explanation) {
-      const explDiv = document.createElement('div');
-      explDiv.id = 'temp-explanation';
-      resultDiv.appendChild(explDiv);
-    }
-
-    container.innerHTML = '';
-    container.appendChild(resultDiv);
-
-    // Now render components into temp divs
-    if (result.classification) {
-      this.renderClassificationBadge(result.classification, 'temp-classification');
-    }
-    this.renderComparisonTable(result, 'temp-table');
-    if (explanation) {
-      this.renderExplanation(explanation, 'temp-explanation');
-    }
-
-    // Announce to screen readers
-    this.announceToScreenReader('Resultados calculados', 'polite');
-  }
-
-  /**
-   * Announce message to screen readers via aria-live region
-   * @param {string} message - Message to announce
-   * @param {string} polarity - 'polite' or 'assertive'
-   */
-  announceToScreenReader(message, polarity = 'polite') {
-    let region = document.getElementById('sr-live-region');
-    if (!region) {
-      region = document.createElement('div');
-      region.id = 'sr-live-region';
-      region.className = 'sr-only';
-      region.setAttribute('aria-live', polarity);
-      region.setAttribute('aria-atomic', 'true');
-      document.body.appendChild(region);
-    }
-
-    region.setAttribute('aria-live', polarity);
-    region.textContent = message;
-  }
-
-  /**
-   * Set focus to results for screen readers
-   */
-  focusResults(containerId = 'results-container') {
-    const container = document.getElementById(containerId);
-    if (container) {
-      container.setAttribute('tabindex', '-1');
-      container.focus();
-      container.removeAttribute('tabindex');
-    }
-  }
-
-  /**
-   * Link error message to form field
-   * @param {string} fieldId - Field ID
-   * @param {string} errorId - Error message ID
-   */
-  linkErrorToField(fieldId, errorId) {
-    const field = document.getElementById(fieldId);
-    if (field) {
-      field.setAttribute('aria-describedby', errorId);
-      field.setAttribute('aria-invalid', 'true');
-    }
-  }
-
-  /**
-   * Mark field as invalid
-   * @param {string} fieldId - Field ID
-   * @param {boolean} isInvalid - True to mark invalid, false to clear
-   */
-  markFieldInvalid(fieldId, isInvalid = true) {
-    const field = document.getElementById(fieldId);
-    if (field) {
-      if (isInvalid) {
-        field.setAttribute('aria-invalid', 'true');
-        field.classList.add('invalid');
-      } else {
-        field.setAttribute('aria-invalid', 'false');
-        field.classList.remove('invalid');
-      }
-    }
-  }
-
-  /**
-   * Show fallback form for Bedrock unavailability
+   * Reveal the manual fallback form when Bedrock is unavailable.
+   * Hides the natural-language query form and shows the notice + manual form.
+   * Updates aria-hidden so the form becomes accessible to assistive technology.
+   *
+   * Requirement: Req-11 AC-3 — app must work without Bedrock via forms and buttons.
    */
   showFormFallback() {
-    const fallbackForm = document.getElementById('form-fallback');
-    if (fallbackForm) {
-      fallbackForm.classList.remove('hidden');
-      this.announceToScreenReader(
-        'El servicio de interpretación no está disponible. Por favor, use el formulario manual.',
-        'polite'
-      );
+    // Show the notice banner
+    if (this.fallbackNotice) {
+      this.fallbackNotice.hidden = false;
+    }
+
+    // Reveal the manual form
+    if (this.formManual) {
+      this.formManual.hidden = false;
+      this.formManual.removeAttribute('aria-hidden');
+    }
+
+    // Hide (but don't destroy) the natural language form
+    if (this.formConsulta) {
+      this.formConsulta.hidden = true;
+      this.formConsulta.setAttribute('aria-hidden', 'true');
+    }
+
+    // Announce change to screen readers
+    this._announce(
+      'El modo de lenguaje natural no está disponible. Podés usar el formulario manual.',
+      'polite'
+    );
+  }
+
+  // ─── Error Display ────────────────────────────────────────────────────────
+
+  /**
+   * Display an accessible error message.
+   * - If `fieldName` is provided, links the error to the field via aria-describedby
+   *   and sets aria-invalid="true" on that field.
+   * - If no field, writes to the error live region for immediate announcement.
+   *
+   * Requirement: Req-12 AC-5 — errors must have text, aria-describedby, aria-invalid.
+   *
+   * @param {string} message - Human-readable error text
+   * @param {string} [fieldName] - ID of the associated form field
+   */
+  showError(message, fieldName) {
+    if (fieldName) {
+      const field = document.getElementById(fieldName);
+      const errorEl = document.getElementById(`error-${fieldName}`);
+
+      if (field) {
+        field.setAttribute('aria-invalid', 'true');
+        // Ensure the error container id is listed in aria-describedby
+        const existing = field.getAttribute('aria-describedby') || '';
+        const errorId = `error-${fieldName}`;
+        if (!existing.includes(errorId)) {
+          field.setAttribute('aria-describedby', `${existing} ${errorId}`.trim());
+        }
+      }
+
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      } else {
+        // Fallback: announce via live region
+        this._announce(message, 'assertive');
+      }
+    } else {
+      // No field association — announce immediately via assertive live region
+      this._announce(message, 'assertive');
     }
   }
 
   /**
-   * Hide fallback form
+   * Clear a previously shown field error and restore validity state.
+   *
+   * @param {string} fieldName - ID of the form field whose error should be cleared
    */
-  hideFormFallback() {
-    const fallbackForm = document.getElementById('form-fallback');
-    if (fallbackForm) {
-      fallbackForm.classList.add('hidden');
+  clearError(fieldName) {
+    if (!fieldName) return;
+
+    const field = document.getElementById(fieldName);
+    const errorEl = document.getElementById(`error-${fieldName}`);
+
+    if (field) {
+      field.removeAttribute('aria-invalid');
     }
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.hidden = true;
+    }
+  }
+
+  // ─── Focus Management ─────────────────────────────────────────────────────
+
+  /**
+   * Move keyboard focus to the results heading so screen readers announce
+   * that new results are ready.
+   *
+   * Requirement: Req-12 AC-6 — use aria-live regions to announce results.
+   * The results section itself has aria-live="polite" but programmatic focus
+   * ensures assistive technologies with less reliable live-region support
+   * also receive the update.
+   */
+  focusResults() {
+    if (!this.headingResultados) return;
+
+    // tabindex="-1" allows programmatic focus on non-interactive elements
+    this.headingResultados.setAttribute('tabindex', '-1');
+    this.headingResultados.focus();
+
+    // Remove tabindex after blur so the element doesn't appear in the tab order
+    const onBlur = () => {
+      this.headingResultados.removeAttribute('tabindex');
+      this.headingResultados.removeEventListener('blur', onBlur);
+    };
+    this.headingResultados.addEventListener('blur', onBlur);
+  }
+
+  // ─── Loading State ────────────────────────────────────────────────────────
+
+  /**
+   * Show or hide the loading spinner and disable/enable the submit button.
+   *
+   * @param {boolean} isLoading
+   */
+  setLoading(isLoading) {
+    const spinner = document.getElementById('loading-indicator');
+    const btnAnalizar = document.getElementById('btn-analizar');
+    const btnCalcular = document.getElementById('btn-calcular-manual');
+
+    if (spinner) {
+      spinner.hidden = !isLoading;
+      spinner.setAttribute('aria-hidden', String(!isLoading));
+    }
+    if (btnAnalizar) {
+      btnAnalizar.disabled = isLoading;
+    }
+    if (btnCalcular) {
+      btnCalcular.disabled = isLoading;
+    }
+
+    if (isLoading) {
+      this._announce('Calculando…', 'polite');
+    }
+  }
+
+  /**
+   * Display an error inside the results section (e.g. API failure mid-flow).
+   *
+   * @param {string} message
+   */
+  showResultError(message) {
+    if (this.resultadoError) {
+      this.resultadoError.hidden = false;
+    }
+    if (this.resultadoErrorMensaje) {
+      this.resultadoErrorMensaje.textContent = message;
+    }
+    this._announce(message, 'assertive');
+  }
+
+  // ─── Utilities ────────────────────────────────────────────────────────────
+
+  /**
+   * Write a message to the appropriate ARIA live region.
+   *
+   * @param {string} message
+   * @param {'polite'|'assertive'} [urgency='polite']
+   * @private
+   */
+  _announce(message, urgency = 'polite') {
+    const target = urgency === 'assertive' ? this.errorAnnouncer : this.statusAnnouncer;
+    if (!target) return;
+
+    // Clear first so identical consecutive messages still trigger an announcement
+    target.textContent = '';
+    // Use setTimeout to ensure the DOM mutation is detected as a change
+    setTimeout(() => {
+      target.textContent = message;
+    }, 50);
+  }
+
+  /**
+   * Escape a string for safe injection into innerHTML.
+   *
+   * @param {string} str
+   * @returns {string}
+   * @private
+   */
+  _escapeHtml(str) {
+    if (typeof str !== 'string') return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 }
 
-// Export for use in modules
+// ─── Export ──────────────────────────────────────────────────────────────────
+
+// CommonJS (Jest / Node test environments)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = UIController;
+}
+
+// Browser globals
+if (typeof window !== 'undefined') {
+  window.UIController = UIController;
+  /**
+   * Singleton instance created after the DOM is ready.
+   * Access via `window.uiController` from app.js.
+   */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      window.uiController = new UIController();
+    });
+  } else {
+    window.uiController = new UIController();
+  }
 }
