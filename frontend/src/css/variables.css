@@ -47,10 +47,32 @@
   --text-tertiary: var(--color-gray-500);
   --text-inverse: var(--color-white);
   
+  /* Rentability Classification Colors (Req-12 AC-4, deterministic thresholds) */
+  /* profitable: margin ≥ 40% → green */
+  --color-profitable: var(--color-success);
+  --color-profitable-bg: var(--color-success-bg);
+  --color-profitable-text: #14532d; /* dark green, contrast ≥ 4.5:1 on --color-success-bg */
+  /* profitable_reduced_margin: 20% ≤ margin < 40% → yellow/amber */
+  --color-reduced-margin: var(--color-warning);
+  --color-reduced-margin-bg: var(--color-warning-bg);
+  --color-reduced-margin-text: #78350f; /* dark amber, contrast ≥ 4.5:1 on --color-warning-bg */
+  /* unprofitable: margin < 20% → red */
+  --color-unprofitable: var(--color-error);
+  --color-unprofitable-bg: var(--color-error-bg);
+  --color-unprofitable-text: #7f1d1d; /* dark red, contrast ≥ 4.5:1 on --color-error-bg */
+  /* info */
+  --color-info: #0369a1;
+  --color-info-bg: #f0f9ff;
+  --color-info-text: #0c4a6e;
+
   /* Borders and Outlines */
   --border-color: var(--color-gray-300);
   --border-color-dark: var(--color-gray-400);
-  --focus-outline-color: var(--color-primary);
+  /* Focus indicator - 2px solid high-contrast (Req-12 AC-3: contrast ≥ 4.5:1 against background) */
+  --focus-outline: 2px solid #1d4ed8; /* blue-700, contrast > 4.5:1 on white */
+  --focus-offset: 2px;
+  /* Retained individual tokens for flexibility */
+  --focus-outline-color: #1d4ed8;
   --focus-outline-width: 2px;
   --focus-outline-offset: 2px;
   
@@ -76,18 +98,25 @@
   --line-height-normal: 1.5;
   --line-height-relaxed: 1.75;
   
-  /* Spacing Scale - Based on 8px unit */
+  /* Spacing Scale - Based on 8px unit (Req-18 AC-4) */
+  /* Primary scale: --space-N where N * 8px = size */
+  --space-1: 0.5rem;   /* 8px */
+  --space-2: 1rem;     /* 16px */
+  --space-3: 1.5rem;   /* 24px */
+  --space-4: 2rem;     /* 32px */
+  --space-5: 2.5rem;   /* 40px */
+  --space-6: 3rem;     /* 48px */
+  /* Extended spacing aliases */
   --spacing-0: 0;
-  --spacing-1: 0.25rem; /* 4px */
-  --spacing-2: 0.5rem; /* 8px */
-  --spacing-3: 0.75rem; /* 12px */
-  --spacing-4: 1rem; /* 16px */
-  --spacing-6: 1.5rem; /* 24px */
-  --spacing-8: 2rem; /* 32px */
-  --spacing-12: 3rem; /* 48px */
-  --spacing-16: 4rem; /* 64px */
+  --spacing-1: 0.5rem;   /* 8px */
+  --spacing-2: 1rem;     /* 16px */
+  --spacing-3: 1.5rem;   /* 24px */
+  --spacing-4: 2rem;     /* 32px */
+  --spacing-5: 2.5rem;   /* 40px */
+  --spacing-6: 3rem;     /* 48px */
+  --spacing-xs: 0.25rem; /* 4px - sub-unit */
   
-  /* Touch Targets - Minimum 44x44px for accessibility */
+  /* Touch Targets - Minimum 44x44px for accessibility (Req-12) */
   --touch-target-min: 44px;
   
   /* Border Radius */

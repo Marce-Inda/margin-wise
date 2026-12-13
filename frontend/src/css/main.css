@@ -1,11 +1,14 @@
-/* MarginWise Main Stylesheet */
+/* =============================================================================
+   MarginWise — Main Responsive Styles
+   Mobile-first. Base styles target 320px.
+   Breakpoints: 768px (tablet), 1024px (desktop)
+   Requires: variables.css loaded before this file.
+   Do NOT redeclare .sr-only, .skip-link — defined in accessibility.css.
+   ============================================================================= */
 
-@import url('variables.css');
-@import url('accessibility.css');
-
-/* ============================================================================
-   RESET AND BASE STYLES
-   ============================================================================ */
+/* =============================================================================
+   1. BOX MODEL RESET & BASE
+   ============================================================================= */
 
 *,
 *::before,
@@ -17,460 +20,446 @@
 
 html {
   scroll-behavior: smooth;
-  font-size: 16px;
 }
 
 body {
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
+  font-weight: var(--font-weight-normal);
   line-height: var(--line-height-normal);
   color: var(--text-primary);
   background-color: var(--bg-primary);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 
-/* ============================================================================
-   TYPOGRAPHY
-   ============================================================================ */
+/* =============================================================================
+   2. LAYOUT — Container, Header, Main, Footer
+   ============================================================================= */
 
-h1, h2, h3, h4, h5, h6 {
+.container {
+  width: 100%;
+  max-width: 72rem; /* 1152px */
+  margin-inline: auto;
+  padding-inline: var(--space-2);
+}
+
+@media (min-width: 768px) {
+  .container {
+    padding-inline: var(--space-3);
+  }
+}
+
+@media (min-width: 1024px) {
+  .container {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* --- Header --- */
+header[role="banner"] {
+  background-color: var(--color-primary);
+  color: var(--text-inverse);
+  padding-block: var(--space-3);
+}
+
+header[role="banner"] h1 {
+  font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
-  margin-bottom: var(--spacing-4);
-}
-
-h1 {
-  font-size: var(--font-size-3xl);
-}
-
-h2 {
-  font-size: var(--font-size-2xl);
-}
-
-h3 {
-  font-size: var(--font-size-xl);
-}
-
-h4 {
-  font-size: var(--font-size-lg);
-}
-
-h5, h6 {
-  font-size: var(--font-size-base);
-}
-
-p {
-  margin-bottom: var(--spacing-4);
-}
-
-a {
-  color: var(--color-primary);
-  text-decoration: none;
-  transition: color var(--transition-fast);
-}
-
-a:hover {
-  color: var(--color-primary-dark);
-  text-decoration: underline;
-}
-
-a:focus {
-  outline: var(--focus-outline-width) solid var(--focus-outline-color);
-  outline-offset: var(--focus-outline-offset);
-}
-
-/* ============================================================================
-   LAYOUT AND CONTAINERS
-   ============================================================================ */
-
-body {
+  color: var(--text-inverse);
   display: flex;
-  flex-direction: column;
-  min-height: 100vh;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-header {
-  background-color: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-  padding: var(--spacing-6) var(--spacing-4);
-  box-shadow: var(--shadow-sm);
+@media (min-width: 768px) {
+  header[role="banner"] h1 {
+    font-size: var(--font-size-3xl);
+  }
 }
 
-header h1 {
-  margin: 0;
-  font-size: var(--font-size-2xl);
-  color: var(--color-primary);
-}
-
-main {
-  flex: 1;
-  padding: var(--spacing-8) var(--spacing-4);
-  max-width: 1200px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-section {
-  margin-bottom: var(--spacing-8);
-}
-
-footer {
-  background-color: var(--bg-tertiary);
-  border-top: 1px solid var(--border-color);
-  padding: var(--spacing-6) var(--spacing-4);
-  text-align: center;
-  color: var(--text-secondary);
+.header-tagline {
   font-size: var(--font-size-sm);
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: var(--spacing-xs);
 }
 
-/* ============================================================================
-   FORM ELEMENTS
-   ============================================================================ */
+/* --- Main --- */
+main#main-content {
+  padding-block: var(--space-3);
+}
 
-form {
+@media (min-width: 768px) {
+  main#main-content {
+    padding-block: var(--space-4);
+  }
+}
+
+/* --- Sections --- */
+section {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: var(--space-2);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+}
+
+section:last-of-type {
+  border-bottom: none;
+}
+
+@media (min-width: 768px) {
+  section {
+    padding-inline: var(--space-3);
+    padding-block: var(--space-4);
+  }
+}
+
+@media (min-width: 1024px) {
+  section {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* Section headings */
+section h2 {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-6);
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 
-fieldset {
-  border: none;
-  padding: 0;
-  margin: 0;
+@media (min-width: 768px) {
+  section h2 {
+    font-size: var(--font-size-2xl);
+  }
 }
 
-legend {
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-lg);
-  margin-bottom: var(--spacing-4);
-  padding: 0;
+/* Step number badge in section headings */
+.step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  background-color: var(--color-primary);
+  color: var(--text-inverse);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  flex-shrink: 0;
 }
+
+/* --- Footer --- */
+footer[role="contentinfo"] {
+  background-color: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  padding-block: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+footer[role="contentinfo"] p + p {
+  margin-top: var(--spacing-xs);
+}
+
+.separator {
+  color: var(--text-tertiary);
+  margin-inline: var(--spacing-xs);
+}
+
+/* =============================================================================
+   3. TYPOGRAPHY HELPERS
+   ============================================================================= */
+
+.disclaimer-text {
+  font-size: var(--font-size-sm);
+  color: var(--text-tertiary);
+  line-height: var(--line-height-normal);
+}
+
+/* =============================================================================
+   4. FORMS — General Structure
+   ============================================================================= */
+
+/* .form-field base layout is in accessibility.css (margin-bottom: --spacing-6).
+   Here we add visual and responsive enhancements. */
 
 label {
-  display: block;
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
-  margin-bottom: var(--spacing-2);
   color: var(--text-primary);
+  display: block;
+  margin-bottom: var(--spacing-xs);
 }
 
+.required-indicator {
+  color: var(--color-error);
+  margin-left: 0.2em;
+  font-weight: var(--font-weight-bold);
+}
+
+/* Text and number inputs */
 input[type="text"],
-input[type="number"],
-input[type="email"],
-input[type="tel"],
-input[type="url"],
-select,
-textarea {
+input[type="number"] {
+  display: block;
   width: 100%;
-  padding: var(--spacing-3) var(--spacing-4);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-primary);
   color: var(--text-primary);
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-color-dark);
+  border-radius: var(--radius-md);
+  padding: 0.625rem var(--space-2);
+  min-height: var(--touch-target-min);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  /* Prevents zoom on focus in iOS Safari at 16px base */
+  font-size: max(16px, var(--font-size-base));
+}
+
+input[type="text"]::placeholder,
+input[type="number"]::placeholder {
+  color: var(--text-tertiary);
 }
 
 input[type="text"]:hover,
-input[type="number"]:hover,
-input[type="email"]:hover,
-input[type="tel"]:hover,
-input[type="url"]:hover,
-select:hover,
-textarea:hover {
-  border-color: var(--border-color-dark);
+input[type="number"]:hover {
+  border-color: var(--color-primary-light);
 }
 
 input[type="text"]:focus,
-input[type="number"]:focus,
-input[type="email"]:focus,
-input[type="tel"]:focus,
-input[type="url"]:focus,
-select:focus,
-textarea:focus {
-  outline: none;
+input[type="number"]:focus {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
   border-color: var(--color-primary);
-  box-shadow: var(--shadow-focus);
+  box-shadow: 0 0 0 1px var(--color-primary);
 }
 
-input[type="text"]:disabled,
-input[type="number"]:disabled,
-input[type="email"]:disabled,
-input[type="tel"]:disabled,
-input[type="url"]:disabled,
-select:disabled,
-textarea:disabled {
+input[type="text"][aria-invalid="true"],
+input[type="number"][aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+input[type="text"][aria-invalid="true"]:focus,
+input[type="number"][aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 1px var(--color-error);
+  outline-color: var(--color-error);
+}
+
+@media (min-width: 768px) {
+  input[type="text"],
+  input[type="number"] {
+    max-width: 32rem;
+  }
+}
+
+/* Number input: remove browser spinners for cleaner look (keep accessible) */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1; /* Keep spinners visible — they aid usability */
+}
+
+/* =============================================================================
+   5. RADIO & CHECKBOX CUSTOM STYLING
+   ============================================================================= */
+
+/* Radio and checkbox wrapper labels */
+.radio-label,
+.checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  cursor: pointer;
+  padding-block: 0.375rem;
+  /* Minimum touch target achieved through padding + content */
+  min-height: var(--touch-target-min);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast);
+}
+
+.radio-label:hover,
+.checkbox-label:hover {
   background-color: var(--bg-tertiary);
-  color: var(--text-tertiary);
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
-input[aria-invalid="true"],
-select[aria-invalid="true"],
-textarea[aria-invalid="true"] {
-  border-color: var(--color-error);
+/* The native input within radio/checkbox labels */
+.radio-label input[type="radio"],
+.checkbox-label input[type="checkbox"] {
+  flex-shrink: 0;
+  margin-top: 0.1875rem; /* optical alignment with first line of label text */
+  accent-color: var(--color-primary);
 }
 
-input[aria-invalid="true"]:focus,
-select[aria-invalid="true"]:focus,
-textarea[aria-invalid="true"]:focus {
-  box-shadow: 0 0 0 var(--focus-outline-width) var(--color-error);
-  border-color: var(--color-error);
+/* Focus ring on the native input is handled by accessibility.css :focus-visible.
+   Here we add a visual container focus state so the whole label lights up. */
+.radio-label:focus-within,
+.checkbox-label:focus-within {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
-textarea {
-  resize: vertical;
-  min-height: 100px;
+.radio-text,
+.checkbox-text {
+  font-size: var(--font-size-base);
+  color: var(--text-primary);
+  line-height: var(--line-height-normal);
 }
 
-/* ============================================================================
-   BUTTONS
-   ============================================================================ */
+/* Price shown next to product radio option */
+.product-price {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-normal);
+  margin-top: 0.125rem;
+}
 
-button,
-input[type="button"],
-input[type="submit"],
-input[type="reset"],
+/* Radio group and product radio group spacing */
+#product-radio-group,
+[role="radiogroup"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin-top: var(--space-1);
+}
+
+/* Fieldset reset */
+fieldset {
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+
+legend {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+  margin-bottom: var(--space-1);
+  padding: 0;
+  float: left; /* Required for fieldset legend wrapping behaviour */
+  width: 100%;
+}
+
+/* Clear float after legend */
+legend + * {
+  clear: both;
+}
+
+/* =============================================================================
+   6. BUTTONS
+   ============================================================================= */
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-2);
-  min-height: var(--touch-target-min);
-  padding: var(--spacing-3) var(--spacing-6);
+  gap: var(--spacing-xs);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-semibold);
-  border: none;
-  border-radius: var(--radius-md);
-  background-color: var(--color-primary);
-  color: var(--text-inverse);
+  line-height: 1;
+  text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
-  white-space: nowrap;
-}
-
-button:hover,
-input[type="button"]:hover,
-input[type="submit"]:hover,
-input[type="reset"]:hover,
-.btn:hover {
-  background-color: var(--color-primary-dark);
-  box-shadow: var(--shadow-md);
-}
-
-button:focus,
-input[type="button"]:focus,
-input[type="submit"]:focus,
-input[type="reset"]:focus,
-.btn:focus {
-  outline: var(--focus-outline-width) solid var(--focus-outline-color);
-  outline-offset: var(--focus-outline-offset);
-}
-
-button:active,
-input[type="button"]:active,
-input[type="submit"]:active,
-input[type="reset"]:active,
-.btn:active {
-  transform: scale(0.98);
-}
-
-button:disabled,
-input[type="button"]:disabled,
-input[type="submit"]:disabled,
-input[type="reset"]:disabled,
-.btn:disabled {
-  background-color: var(--color-gray-400);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* Button Variants */
-
-.btn-secondary {
-  background-color: var(--color-secondary);
-}
-
-.btn-secondary:hover {
-  background-color: var(--color-secondary-dark);
-}
-
-.btn-success {
-  background-color: var(--color-success);
-}
-
-.btn-success:hover {
-  background-color: #15803d;
-}
-
-.btn-error {
-  background-color: var(--color-error);
-}
-
-.btn-error:hover {
-  background-color: #b91c1c;
-}
-
-.btn-small {
-  padding: var(--spacing-2) var(--spacing-4);
-  font-size: var(--font-size-sm);
-  min-height: auto;
-}
-
-.btn-block {
-  width: 100%;
-}
-
-/* ============================================================================
-   TABLES
-   ============================================================================ */
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: var(--spacing-6);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  overflow: hidden;
+  padding: 0 var(--space-3);
+  min-height: var(--touch-target-min); /* 44px minimum touch target */
+  min-width: var(--touch-target-min);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+  white-space: nowrap;
+  user-select: none;
 }
 
-th {
-  background-color: var(--bg-tertiary);
-  border-bottom: 2px solid var(--border-color);
-  padding: var(--spacing-4);
-  text-align: left;
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+.btn:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
-td {
-  border-bottom: 1px solid var(--border-color);
-  padding: var(--spacing-4);
-  color: var(--text-primary);
-}
-
-tbody tr:hover {
-  background-color: var(--bg-secondary);
-}
-
-tbody tr:last-child td {
-  border-bottom: none;
-}
-
-/* ============================================================================
-   COMPONENTS: Results Display
-   ============================================================================ */
-
-.result-container {
-  margin-top: var(--spacing-8);
-  padding: var(--spacing-6);
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius-lg);
-  border-left: 4px solid var(--color-primary);
-}
-
-.result-container.loading {
-  opacity: 0.6;
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
   pointer-events: none;
 }
 
-.classification-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-4);
-  border-radius: var(--radius-full);
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-sm);
-  margin-bottom: var(--spacing-4);
+/* Primary */
+.btn-primary {
+  background-color: var(--color-primary);
+  color: var(--text-inverse);
+  border-color: var(--color-primary);
 }
 
-.classification-badge.profitable {
-  background-color: var(--color-success-bg);
-  color: var(--color-success);
-  border-left: 4px solid var(--color-success);
+.btn-primary:hover {
+  background-color: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
 }
 
-.classification-badge.profitable_reduced_margin {
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning);
-  border-left: 4px solid var(--color-warning);
+.btn-primary:active {
+  background-color: var(--color-primary-dark);
+  transform: translateY(1px);
 }
 
-.classification-badge.unprofitable {
-  background-color: var(--color-error-bg);
-  color: var(--color-error);
-  border-left: 4px solid var(--color-error);
-}
-
-.classification-icon::before {
-  font-weight: bold;
-  font-size: var(--font-size-lg);
-}
-
-.classification-badge.profitable .classification-icon::before {
-  content: '✓';
-}
-
-.classification-badge.profitable_reduced_margin .classification-icon::before {
-  content: '⚠';
-}
-
-.classification-badge.unprofitable .classification-icon::before {
-  content: '✗';
-}
-
-.comparison-table {
-  overflow-x: auto;
-  margin-top: var(--spacing-6);
-}
-
-.explanation-text {
-  padding: var(--spacing-4);
+/* Secondary */
+.btn-secondary {
   background-color: var(--bg-primary);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-secondary);
-  line-height: var(--line-height-relaxed);
-  margin-top: var(--spacing-4);
+  color: var(--color-secondary-dark);
+  border-color: var(--border-color-dark);
 }
 
-/* ============================================================================
-   ERROR AND LOADING STATES
-   ============================================================================ */
+.btn-secondary:hover {
+  background-color: var(--bg-secondary);
+  border-color: var(--color-secondary-dark);
+}
 
-.error-message {
-  color: var(--color-error);
+.btn-secondary:active {
+  background-color: var(--bg-tertiary);
+}
+
+/* Small variant — still meets 44×44px for touch target */
+.btn-small {
   font-size: var(--font-size-sm);
-  margin-top: var(--spacing-2);
+  padding-inline: var(--space-2);
+  min-height: var(--touch-target-min);
+}
+
+/* Icon inside button */
+.btn-icon {
+  font-size: 1.1em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Button group */
+.form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-2);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
-.error-message::before {
-  content: '✕';
-  font-weight: bold;
-  font-size: var(--font-size-lg);
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  margin-bottom: var(--spacing-4);
-}
+/* =============================================================================
+   7. SPINNER (CSS-only animated circle)
+   ============================================================================= */
 
 .spinner {
   display: inline-block;
-  width: 20px;
-  height: 20px;
+  width: 1.5rem;
+  height: 1.5rem;
   border: 3px solid var(--border-color);
   border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
+  border-radius: var(--radius-full);
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
 }
 
 @keyframes spin {
@@ -479,116 +468,584 @@ tbody tr:last-child td {
   }
 }
 
-/* ============================================================================
-   RESPONSIVE DESIGN - Mobile First
-   ============================================================================ */
-
-/* Tablet and up (768px+) */
-@media (min-width: 768px) {
-  main {
-    padding: var(--spacing-12) var(--spacing-8);
-  }
-
-  form {
-    max-width: 600px;
-  }
-
-  .comparison-table {
-    overflow-x: visible;
-  }
-}
-
-/* Desktop and up (1024px+) */
-@media (min-width: 1024px) {
-  main {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--spacing-8);
-  }
-
-  form {
-    max-width: 100%;
-  }
-
-  .result-container {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Support for text zoom up to 200% */
-@media (min-width: 1600px) {
-  body {
-    font-size: 18px;
-  }
-}
-
-/* ============================================================================
-   UTILITY CLASSES
-   ============================================================================ */
-
-.hidden {
+/* When hidden via HTML [hidden] attribute the spinner is invisible;
+   ensure the animation pauses so it doesn't run in the background */
+[hidden] {
   display: none !important;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+/* Respect prefers-reduced-motion — accessibility.css already disables animations;
+   also stop the spin explicitly */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-top-color: var(--color-primary);
+  }
+}
+
+/* =============================================================================
+   8. NOTICES AND BANNERS
+   ============================================================================= */
+
+.notice {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.notice-info {
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info);
+  color: var(--color-info-text);
+}
+
+.notice-warning {
+  background-color: var(--color-warning-bg);
+  border-color: var(--color-warning);
+  color: var(--color-reduced-margin-text);
+}
+
+.error-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-error-bg);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-md);
+  color: var(--color-unprofitable-text);
+  font-size: var(--font-size-sm);
+}
+
+.error-banner p {
+  margin: 0;
+}
+
+/* Clarification panel (Bedrock low-confidence prompt) */
+.clarification-panel {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-info-bg);
+  border: 1px solid var(--color-info);
+  border-radius: var(--radius-md);
+}
+
+.clarification-panel h3 {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-info-text);
+  margin-bottom: var(--space-1);
+}
+
+.clarification-panel p {
+  font-size: var(--font-size-sm);
+  color: var(--color-info-text);
+  margin-bottom: var(--space-1);
+}
+
+.clarification-panel ul {
+  margin: 0;
+  padding-left: var(--space-3);
+}
+
+.clarification-panel li {
+  font-size: var(--font-size-sm);
+  color: var(--color-info-text);
+  margin-bottom: var(--spacing-xs);
+}
+
+/* =============================================================================
+   9. SCENARIO FIELDS (conditional panels inside form-manual)
+   ============================================================================= */
+
+.scenario-fields {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+/* =============================================================================
+   10. RESULTS SECTION — Classification Badge
+   ============================================================================= */
+
+#section-resultados {
+  /* When section is revealed (JS removes hidden), it fades in */
+}
+
+.classification-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  padding: 0.5rem var(--space-2);
+  border-radius: var(--radius-full);
+  margin-bottom: var(--space-3);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* ✓ Profitable — green (margin ≥ 40%) */
+.classification-badge.profitable {
+  background-color: var(--color-profitable-bg);
+  color: var(--color-profitable-text);
+  border: 1px solid var(--color-profitable);
+}
+
+.classification-badge.profitable::before {
+  content: "✓";
+  font-weight: var(--font-weight-bold);
+  font-size: 1.1em;
+  flex-shrink: 0;
+  aria-hidden: true;
+}
+
+/* ⚠ Profitable reduced margin — amber (20% ≤ margin < 40%) */
+.classification-badge.profitable_reduced_margin {
+  background-color: var(--color-reduced-margin-bg);
+  color: var(--color-reduced-margin-text);
+  border: 1px solid var(--color-reduced-margin);
+}
+
+.classification-badge.profitable_reduced_margin::before {
+  content: "⚠";
+  font-weight: var(--font-weight-bold);
+  font-size: 1.1em;
+  flex-shrink: 0;
+}
+
+/* ✗ Unprofitable — red (margin < 20%) */
+.classification-badge.unprofitable {
+  background-color: var(--color-unprofitable-bg);
+  color: var(--color-unprofitable-text);
+  border: 1px solid var(--color-unprofitable);
+}
+
+.classification-badge.unprofitable::before {
+  content: "✗";
+  font-weight: var(--font-weight-bold);
+  font-size: 1.1em;
+  flex-shrink: 0;
+}
+
+/* =============================================================================
+   11. RESULTS SECTION — Summary Cards
+   ============================================================================= */
+
+.result-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .result-summary {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Individual metric cards populated by ui.js */
+.result-summary .metric-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.result-summary .metric-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.result-summary .metric-value {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* =============================================================================
+   12. RESULTS SECTION — Comparison Table
+   ============================================================================= */
+
+.comparison-table {
+  margin-bottom: var(--space-3);
+}
+
+.comparison-table h3 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-1);
+}
+
+/* Horizontal scroll wrapper — mobile safe */
+.table-scroll-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  /* Scroll shadow hints (optional visual cue) */
+  background:
+    linear-gradient(to right, var(--bg-primary) 30%, transparent),
+    linear-gradient(to right, transparent, var(--bg-primary) 70%) 0 100%,
+    radial-gradient(farthest-side at 0 50%, rgba(0,0,0,0.12), transparent),
+    radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,0.12), transparent) 0 100%;
+  background-repeat: no-repeat;
+  background-size: 40px 100%, 40px 100%, 14px 100%, 14px 100%;
+  background-position: 0 0, 100% 0, 0 0, 100% 0;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.table-scroll-wrapper:focus {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* Table itself */
+#tabla-comparacion {
+  width: 100%;
+  min-width: 28rem; /* Prevents cramping on very small screens */
+  font-size: var(--font-size-sm);
+  /* border-collapse set in accessibility.css */
+}
+
+#tabla-comparacion thead {
+  background-color: var(--bg-tertiary);
+}
+
+#tabla-comparacion th,
+#tabla-comparacion td {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-color);
+  vertical-align: middle;
   white-space: nowrap;
-  border-width: 0;
 }
 
-.sr-only-focusable:focus {
-  position: static;
-  width: auto;
-  height: auto;
-  padding: inherit;
-  margin: inherit;
-  overflow: visible;
-  clip: auto;
-  white-space: normal;
+#tabla-comparacion th[scope="col"] {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
 }
 
-.text-center {
-  text-align: center;
+#tabla-comparacion th[scope="row"] {
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  background-color: var(--bg-secondary);
+  white-space: normal; /* Allow row headers to wrap */
 }
 
-.text-right {
+/* Zebra striping */
+#tabla-comparacion tbody tr:nth-child(even) td {
+  background-color: var(--bg-secondary);
+}
+
+#tabla-comparacion tbody tr:hover td,
+#tabla-comparacion tbody tr:hover th[scope="row"] {
+  background-color: var(--bg-tertiary);
+}
+
+/* Delta cells — color-coded positive/negative */
+.delta-cell {
+  font-weight: var(--font-weight-semibold);
   text-align: right;
 }
 
-.mb-4 {
-  margin-bottom: var(--spacing-4);
+/* Applied by ui.js or app.js when rendering deltas */
+.delta-positive {
+  color: var(--color-profitable);
 }
 
-.mt-4 {
-  margin-top: var(--spacing-4);
+.delta-negative {
+  color: var(--color-unprofitable);
 }
 
-/* ============================================================================
-   PRINT STYLES
-   ============================================================================ */
+.delta-neutral {
+  color: var(--text-secondary);
+}
+
+@media (min-width: 768px) {
+  #tabla-comparacion th,
+  #tabla-comparacion td {
+    padding: var(--space-2) var(--space-2);
+    font-size: var(--font-size-base);
+  }
+}
+
+/* =============================================================================
+   13. RESULTS SECTION — Calculation Details (<details>/<summary>)
+   ============================================================================= */
+
+.calculation-details {
+  margin-top: var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.calculation-details summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  background-color: var(--bg-secondary);
+  list-style: none; /* Remove default triangle */
+  transition: background-color var(--transition-fast);
+  /* Minimum 44px touch target */
+  min-height: var(--touch-target-min);
+  user-select: none;
+}
+
+/* Remove default marker in WebKit */
+.calculation-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.calculation-details summary::before {
+  content: "▶";
+  font-size: 0.6em;
+  display: inline-block;
+  transition: transform var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.calculation-details[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.calculation-details summary:hover {
+  background-color: var(--bg-tertiary);
+  color: var(--color-primary-dark);
+}
+
+.calculation-details summary:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.details-icon {
+  font-style: normal;
+  flex-shrink: 0;
+}
+
+.details-content {
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--bg-primary);
+  border-top: 1px solid var(--border-color);
+}
+
+/* Definition list inside details */
+.details-content dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--spacing-xs) var(--space-2);
+  align-items: baseline;
+}
+
+.details-content dt {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.details-content dd {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  margin: 0;
+  font-family: var(--font-family-mono);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  min-width: 0; /* Allow shrinking in grid */
+}
+
+@media (min-width: 768px) {
+  .details-content dl {
+    grid-template-columns: 14rem 1fr;
+  }
+}
+
+/* =============================================================================
+   14. EXPLANATION SECTION
+   ============================================================================= */
+
+.explanation-box {
+  padding: var(--space-3);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.explanation-full {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+#section-explicacion .disclaimer-text {
+  margin-top: var(--space-2);
+}
+
+/* =============================================================================
+   15. HELP TEXT AND NOTICE TYPOGRAPHY
+   ============================================================================= */
+
+/* .help-text base defined in accessibility.css; add spacing here */
+.form-field .help-text {
+  margin-bottom: var(--space-1);
+}
+
+/* Error text — base colour/size in accessibility.css */
+.error-text[hidden] {
+  display: none !important;
+}
+
+/* =============================================================================
+   16. RESPONSIVE ADJUSTMENTS — Tablet (768px+)
+   ============================================================================= */
+
+@media (min-width: 768px) {
+  /* Form layout: stack fields vertically but allow wider max-width */
+  .form-field {
+    max-width: 40rem;
+  }
+
+  /* Form actions: keep buttons on one row */
+  .form-actions {
+    flex-wrap: nowrap;
+  }
+
+  /* Notices: allow wider layout */
+  .notice {
+    max-width: 40rem;
+  }
+
+  /* Scenario fields: give more breathing room */
+  .scenario-fields {
+    max-width: 40rem;
+  }
+}
+
+/* =============================================================================
+   17. RESPONSIVE ADJUSTMENTS — Desktop (1024px+)
+   ============================================================================= */
+
+@media (min-width: 1024px) {
+  /* On desktop, sections side-by-side? No — single-column is intentional for
+     step-by-step flow. Just increase max-width and inner spacing. */
+  section h2 {
+    font-size: var(--font-size-2xl);
+  }
+
+  .classification-badge {
+    font-size: var(--font-size-lg);
+    padding: 0.625rem var(--space-3);
+  }
+
+  .explanation-box {
+    font-size: var(--font-size-lg);
+  }
+}
+
+/* =============================================================================
+   18. TEXT ZOOM SUPPORT (200%)
+   Text zoom changes font-size on <html>. Using rem units throughout means
+   all spacing, padding, and min-heights scale correctly.
+   The .table-scroll-wrapper already handles horizontal overflow for the table.
+   These rules defensively ensure containers never force horizontal scroll.
+   ============================================================================= */
+
+body,
+main,
+section,
+.container,
+.form-field,
+.comparison-table,
+.explanation-box,
+.explanation-full,
+.notice,
+.error-banner,
+.clarification-panel,
+.scenario-fields {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Ensure the table wrapper is the only place that scrolls horizontally */
+main,
+section,
+body {
+  overflow-x: hidden;
+}
+
+/* =============================================================================
+   19. PRINT STYLES (supplemental)
+   ============================================================================= */
 
 @media print {
-  body {
-    background-color: white;
+  header[role="banner"] {
+    background-color: transparent;
+    color: var(--color-black);
+    border-bottom: 2px solid var(--color-black);
   }
 
-  header,
-  footer {
+  .btn,
+  .form-actions,
+  #section-consulta,
+  #section-productos {
     display: none;
   }
 
-  a {
-    text-decoration: underline;
+  section {
+    border-bottom: 1px solid var(--color-gray-300);
+    padding-block: var(--space-2);
   }
 
-  button,
-  .btn {
-    display: none;
+  #tabla-comparacion {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .classification-badge {
+    border: 1px solid currentColor;
+  }
+
+  .table-scroll-wrapper {
+    overflow: visible;
+    background: none;
   }
 }

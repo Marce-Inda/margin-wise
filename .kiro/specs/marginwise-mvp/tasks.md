@@ -213,7 +213,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 9. Build Accessible HTML & CSS
 
-- [ ] 9.1 Create `frontend/src/index.html` - semantic HTML5 structure
+- [x] 9.1 Create `frontend/src/index.html` - semantic HTML5 structure
   - Use semantic tags: `<header>`, `<main>`, `<section>`, `<form>`, `<fieldset>`, `<legend>`
   - Create product selector with accessible radio buttons or dropdown
   - Create scenario input form with text input and submit button
@@ -223,7 +223,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Create fallback form for Bedrock unavailability (hidden by default)
   - _Requirements: Req-12 AC-2, Req-18 AC-1, RF-04_
 
-- [ ] 9.2 Create `frontend/src/css/variables.css` - design tokens
+- [x] 9.2 Create `frontend/src/css/variables.css` - design tokens
   - Define color palette: primary, secondary, success, warning, error
   - Define accessible color contrast (≥4.5:1 for text)
   - Define typography: font family, sizes, weights
@@ -232,7 +232,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Define focus indicator: visible outline or box-shadow
   - _Requirements: Req-12 AC-3, Req-12 AC-4, Req-18 AC-4_
 
-- [ ] 9.3 Create `frontend/src/css/main.css` - responsive component styles
+- [x] 9.3 Create `frontend/src/css/main.css` - responsive component styles
   - Style form inputs with visible labels, focus indicators
   - Style buttons with touch-friendly sizing (≥44px)
   - Style results table: responsive, readable on mobile
@@ -242,7 +242,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Support text zoom to 200% without horizontal scroll
   - _Requirements: Req-12 AC-1, Req-12 AC-3, Req-18 AC-2, Req-18 AC-3_
 
-- [ ] 9.4 Create `frontend/src/css/accessibility.css` - WCAG AA compliance utilities
+- [x] 9.4 Create `frontend/src/css/accessibility.css` - WCAG AA compliance utilities
   - Define focus indicators with visible outline (≥2px, high contrast)
   - Define skip link styling (visible on focus)
   - Define error message styling (color + text, not icon-only)

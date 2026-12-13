@@ -3,152 +3,813 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="MarginWise - Simulador de precios y promociones para pequeñas empresas" />
-    <title>MarginWise - Simulador de Márgenes</title>
+    <meta
+      name="description"
+      content="MarginWise — Simulador de precios y promociones para pequeños negocios. Calculá márgenes, descuentos y promociones antes de publicarlos."
+    />
+    <title>MarginWise — Simulador de Márgenes</title>
 
-    <!-- CSS -->
+    <!-- Design tokens must load first so other sheets can inherit variables -->
     <link rel="stylesheet" href="css/variables.css" />
     <link rel="stylesheet" href="css/accessibility.css" />
     <link rel="stylesheet" href="css/main.css" />
   </head>
+
   <body>
-    <!-- Skip to main content link for accessibility -->
-    <a href="#main" class="skip-link sr-only-focusable">Saltar al contenido principal</a>
+    <!-- ================================================================
+         SKIP LINK — first focusable element on the page (WCAG 2.1 AA)
+         ================================================================ -->
+    <a href="#main-content" class="skip-link">Ir al contenido principal</a>
 
-    <!-- Screen reader announcements -->
-    <div id="sr-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    <!-- ================================================================
+         ARIA LIVE REGIONS — injected here so they exist before any JS runs
+         ================================================================ -->
 
-    <!-- Header -->
+    <!-- Polite: status updates (loading, success) — announced when user is idle -->
+    <div
+      id="status-announcer"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      class="sr-only"
+    ></div>
+
+    <!-- Assertive: error messages — interrupts and reads immediately -->
+    <div
+      id="error-announcer"
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+      class="sr-only"
+    ></div>
+
+    <!-- ================================================================
+         HEADER
+         ================================================================ -->
     <header role="banner">
       <div class="container">
-        <h1>MarginWise</h1>
-        <p>Simulador de precios y promociones para tu negocio</p>
+        <h1>
+          <span aria-hidden="true">📊</span>
+          MarginWise
+        </h1>
+        <p class="header-tagline">
+          Simulador de precios y promociones para tu negocio
+        </p>
       </div>
     </header>
 
-    <!-- Main content -->
-    <main id="main" role="main">
-      <!-- Product and Scenario Section -->
-      <section id="input-section" aria-labelledby="input-heading">
-        <h2 id="input-heading">Paso 1: Selecciona un producto</h2>
+    <!-- ================================================================
+         MAIN
+         ================================================================ -->
+    <main id="main-content" role="main">
 
-        <!-- Product Selector -->
-        <div id="product-selector" class="form-group"></div>
+      <!-- ============================================================
+           SECCIÓN 1: SELECCIÓN DE PRODUCTO
+           ============================================================ -->
+      <section
+        id="section-productos"
+        aria-labelledby="heading-productos"
+      >
+        <h2 id="heading-productos">
+          <span class="step-number" aria-hidden="true">1</span>
+          Seleccioná un producto
+        </h2>
 
-        <!-- Scenario Selection -->
-        <section id="scenario-section" aria-labelledby="scenario-heading" class="hidden">
-          <h3 id="scenario-heading">Paso 2: Describe tu escenario</h3>
+        <form
+          id="form-producto"
+          novalidate
+          aria-describedby="producto-ayuda"
+        >
+          <div class="form-field" id="field-producto">
+            <fieldset>
+              <legend id="legend-producto">
+                Producto a analizar
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="sr-only">(obligatorio)</span>
+              </legend>
 
-          <!-- Natural Language Query Form -->
-          <form id="query-form" role="form">
-            <div class="form-group">
-              <label for="query-input">
-                ¿Qué quieres simular? (Ejemplo: "descuento del 20%", "promoción 2x1")
-                <span class="required-field"></span>
-              </label>
-              <input
-                type="text"
-                id="query-input"
-                name="query"
-                placeholder="Describe tu escenario en palabras simples"
-                aria-describedby="query-help"
-                autocomplete="off"
-                required
-              />
-              <span id="query-help" class="help-text">
-                Puedes describir descuentos, promociones, cambios de comisión o márgenes objetivo
-              </span>
-            </div>
-            <button type="submit" class="btn btn-primary">Calcular escenario</button>
-          </form>
+              <p id="producto-ayuda" class="help-text">
+                Elegí uno de los productos de la cafetería para simular escenarios de precio y promoción.
+              </p>
 
-          <!-- Fallback Form (shown if Bedrock is unavailable) -->
-          <form id="form-fallback" class="hidden" role="form">
-            <h4>Formulario manual</h4>
-            <div class="form-group">
-              <fieldset>
-                <legend>Tipo de escenario</legend>
-                <label>
-                  <input type="radio" name="scenario-type" value="discount" checked />
-                  Descuento porcentual
+              <!-- Product radio buttons — populated by ui.js, pre-seeded with demo data -->
+              <div
+                id="product-radio-group"
+                role="radiogroup"
+                aria-labelledby="legend-producto"
+                aria-describedby="producto-ayuda"
+              >
+                <!-- Café Mediano -->
+                <label class="radio-label" for="producto-cafe-mediano">
+                  <input
+                    type="radio"
+                    id="producto-cafe-mediano"
+                    name="productId"
+                    value="cafe_mediano"
+                    aria-describedby="desc-cafe-mediano"
+                  />
+                  <span class="radio-text">
+                    <strong>Café Mediano</strong>
+                    <span id="desc-cafe-mediano" class="product-price">ARS 2.500</span>
+                  </span>
                 </label>
-                <label>
-                  <input type="radio" name="scenario-type" value="2x1" />
-                  Promoción 2x1
-                </label>
-                <label>
-                  <input type="radio" name="scenario-type" value="target-margin" />
-                  Margen objetivo
-                </label>
-              </fieldset>
-            </div>
 
-            <div id="fallback-discount-fields" class="form-group">
-              <label for="discount-percent">
-                Porcentaje de descuento (0-100%)
-                <span class="required-field"></span>
+                <!-- Medialunas -->
+                <label class="radio-label" for="producto-medialuna">
+                  <input
+                    type="radio"
+                    id="producto-medialuna"
+                    name="productId"
+                    value="medialuna"
+                    aria-describedby="desc-medialuna"
+                  />
+                  <span class="radio-text">
+                    <strong>Medialunas (par)</strong>
+                    <span id="desc-medialuna" class="product-price">ARS 1.500</span>
+                  </span>
+                </label>
+
+                <!-- Cortado -->
+                <label class="radio-label" for="producto-cortado">
+                  <input
+                    type="radio"
+                    id="producto-cortado"
+                    name="productId"
+                    value="cortado"
+                    aria-describedby="desc-cortado"
+                  />
+                  <span class="radio-text">
+                    <strong>Cortado</strong>
+                    <span id="desc-cortado" class="product-price">ARS 2.000</span>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Error placeholder for product selection -->
+              <p
+                id="error-producto"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </fieldset>
+          </div>
+        </form>
+      </section>
+
+      <!-- ============================================================
+           SECCIÓN 2: CONSULTA EN LENGUAJE NATURAL
+           ============================================================ -->
+      <section
+        id="section-consulta"
+        aria-labelledby="heading-consulta"
+      >
+        <h2 id="heading-consulta">
+          <span class="step-number" aria-hidden="true">2</span>
+          Describí tu escenario
+        </h2>
+
+        <!-- Natural language query form (primary path, requires Bedrock) -->
+        <form
+          id="form-consulta"
+          novalidate
+          aria-describedby="consulta-info"
+        >
+          <p id="consulta-info" class="help-text">
+            Escribí tu pregunta en palabras simples. Por ejemplo:
+            <em>"¿Qué pasa si hago un descuento del 20%?"</em> o
+            <em>"Simulá una promoción 2x1"</em>.
+          </p>
+
+          <div class="form-field" id="field-consulta">
+            <label for="input-consulta">
+              Tu pregunta
+              <span class="required-indicator" aria-hidden="true">*</span>
+              <span class="sr-only">(obligatorio)</span>
+            </label>
+
+            <input
+              type="text"
+              id="input-consulta"
+              name="query"
+              placeholder="Ej.: descuento del 15%, 2x1, combo café y medialuna…"
+              autocomplete="off"
+              aria-required="true"
+              aria-describedby="consulta-ayuda error-consulta"
+              maxlength="500"
+            />
+
+            <span id="consulta-ayuda" class="help-text">
+              Podés describir descuentos, promociones, cambios de comisión o márgenes objetivo.
+              Máximo 500 caracteres.
+            </span>
+
+            <p
+              id="error-consulta"
+              class="error-text"
+              role="alert"
+              aria-live="assertive"
+              hidden
+            ></p>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="submit"
+              id="btn-analizar"
+              class="btn btn-primary"
+              aria-describedby="consulta-info"
+            >
+              <span class="btn-icon" aria-hidden="true">🔍</span>
+              Analizar escenario
+            </button>
+
+            <!-- Loading spinner — shown while API call is in-flight -->
+            <span
+              id="loading-indicator"
+              class="spinner"
+              role="status"
+              aria-label="Calculando…"
+              hidden
+              aria-hidden="true"
+            ></span>
+          </div>
+
+          <!-- Clarification prompt — shown when Bedrock confidence < 80% -->
+          <div
+            id="clarification-panel"
+            class="clarification-panel"
+            role="region"
+            aria-labelledby="clarification-heading"
+            aria-live="polite"
+            hidden
+          >
+            <h3 id="clarification-heading">Necesito un poco más de información</h3>
+            <p id="clarification-message"></p>
+            <ul id="clarification-prompts" aria-label="Preguntas de aclaración"></ul>
+          </div>
+        </form>
+
+        <!-- --------------------------------------------------------
+             FORMULARIO DE RESPALDO (Bedrock no disponible)
+             Visible only when Bedrock is unavailable — revealed by app.js
+             -------------------------------------------------------- -->
+        <div
+          id="fallback-notice"
+          class="notice notice-warning"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
+          <p>
+            <strong>⚠ Interfaz de lenguaje natural no disponible.</strong>
+            Podés usar el formulario manual a continuación para simular escenarios.
+          </p>
+        </div>
+
+        <form
+          id="form-manual"
+          novalidate
+          aria-labelledby="heading-manual"
+          aria-describedby="manual-info"
+          hidden
+        >
+          <h3 id="heading-manual">Formulario de simulación manual</h3>
+
+          <p id="manual-info" class="help-text">
+            Elegí el tipo de escenario y completá los campos correspondientes.
+          </p>
+
+          <!-- Tipo de escenario -->
+          <div class="form-field" id="field-tipo-escenario">
+            <fieldset>
+              <legend id="legend-tipo">
+                Tipo de escenario
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="sr-only">(obligatorio)</span>
+              </legend>
+
+              <div role="radiogroup" aria-labelledby="legend-tipo">
+                <label class="radio-label" for="tipo-descuento">
+                  <input
+                    type="radio"
+                    id="tipo-descuento"
+                    name="scenarioType"
+                    value="discount"
+                    checked
+                    aria-controls="campos-descuento"
+                  />
+                  <span class="radio-text">Descuento porcentual</span>
+                </label>
+
+                <label class="radio-label" for="tipo-2x1">
+                  <input
+                    type="radio"
+                    id="tipo-2x1"
+                    name="scenarioType"
+                    value="2x1"
+                    aria-controls="campos-2x1"
+                  />
+                  <span class="radio-text">Promoción 2×1 (llevás 2, pagás 1)</span>
+                </label>
+
+                <label class="radio-label" for="tipo-combo">
+                  <input
+                    type="radio"
+                    id="tipo-combo"
+                    name="scenarioType"
+                    value="combo"
+                    aria-controls="campos-combo"
+                  />
+                  <span class="radio-text">Combo (productos combinados)</span>
+                </label>
+
+                <label class="radio-label" for="tipo-margen">
+                  <input
+                    type="radio"
+                    id="tipo-margen"
+                    name="scenarioType"
+                    value="target-margin"
+                    aria-controls="campos-margen"
+                  />
+                  <span class="radio-text">Margen objetivo (¿a qué precio llego al X%?)</span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+
+          <!-- Campos: Descuento porcentual -->
+          <div
+            id="campos-descuento"
+            class="scenario-fields"
+            aria-labelledby="heading-campos-descuento"
+          >
+            <h4 id="heading-campos-descuento" class="sr-only">Campos para descuento porcentual</h4>
+
+            <div class="form-field" id="field-porcentaje-descuento">
+              <label for="input-descuento">
+                Porcentaje de descuento (0 – 100)
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="sr-only">(obligatorio)</span>
               </label>
               <input
                 type="number"
-                id="discount-percent"
+                id="input-descuento"
                 name="discountPercent"
                 min="0"
                 max="100"
                 step="0.1"
-                placeholder="0"
-                required
+                placeholder="20"
+                aria-required="true"
+                aria-describedby="ayuda-descuento error-descuento"
               />
+              <span id="ayuda-descuento" class="help-text">
+                Ingresá un valor entre 0 y 100. Por ejemplo, 20 para un descuento del 20%.
+              </span>
+              <p
+                id="error-descuento"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </div>
+          </div>
+
+          <!-- Campos: Promoción 2×1 -->
+          <div
+            id="campos-2x1"
+            class="scenario-fields"
+            aria-labelledby="heading-campos-2x1"
+            hidden
+          >
+            <h4 id="heading-campos-2x1" class="sr-only">Campos para promoción 2×1</h4>
+
+            <div class="notice notice-info" role="note">
+              <p>
+                En la promoción 2×1, el cliente paga por <strong>1 unidad</strong> pero recibe
+                <strong>2 unidades</strong>. El cálculo mostrará la ganancia y el margen por transacción.
+              </p>
+            </div>
+          </div>
+
+          <!-- Campos: Combo -->
+          <div
+            id="campos-combo"
+            class="scenario-fields"
+            aria-labelledby="heading-campos-combo"
+            hidden
+          >
+            <h4 id="heading-campos-combo" class="sr-only">Campos para combo</h4>
+
+            <div class="form-field" id="field-productos-combo">
+              <fieldset>
+                <legend>
+                  Productos del combo
+                  <span class="required-indicator" aria-hidden="true">*</span>
+                  <span class="sr-only">(obligatorio, mínimo 2)</span>
+                </legend>
+
+                <span id="combo-products-help" class="help-text">
+                  Seleccioná al menos 2 productos para combinar.
+                </span>
+
+                <label class="checkbox-label" for="combo-cafe-mediano">
+                  <input
+                    type="checkbox"
+                    id="combo-cafe-mediano"
+                    name="comboProductIds"
+                    value="cafe_mediano"
+                    aria-describedby="combo-products-help"
+                  />
+                  <span class="checkbox-text">Café Mediano</span>
+                </label>
+
+                <label class="checkbox-label" for="combo-medialuna">
+                  <input
+                    type="checkbox"
+                    id="combo-medialuna"
+                    name="comboProductIds"
+                    value="medialuna"
+                    aria-describedby="combo-products-help"
+                  />
+                  <span class="checkbox-text">Medialunas (par)</span>
+                </label>
+
+                <label class="checkbox-label" for="combo-cortado">
+                  <input
+                    type="checkbox"
+                    id="combo-cortado"
+                    name="comboProductIds"
+                    value="cortado"
+                    aria-describedby="combo-products-help"
+                  />
+                  <span class="checkbox-text">Cortado</span>
+                </label>
+
+                <p
+                  id="error-combo-productos"
+                  class="error-text"
+                  role="alert"
+                  aria-live="assertive"
+                  hidden
+                ></p>
+              </fieldset>
             </div>
 
-            <div id="fallback-target-margin-fields" class="form-group hidden">
-              <label for="target-margin">
-                Margen objetivo (%)
-                <span class="required-field"></span>
+            <div class="form-field" id="field-descuento-combo">
+              <label for="input-descuento-combo">
+                Descuento del combo (0 – 100, opcional)
               </label>
               <input
                 type="number"
-                id="target-margin"
-                name="targetMargin"
+                id="input-descuento-combo"
+                name="comboDiscountPercent"
+                min="0"
+                max="100"
+                step="0.1"
+                placeholder="0"
+                aria-describedby="ayuda-descuento-combo error-descuento-combo"
+              />
+              <span id="ayuda-descuento-combo" class="help-text">
+                Podés aplicar un descuento adicional sobre el precio total del combo.
+              </span>
+              <p
+                id="error-descuento-combo"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
+            </div>
+          </div>
+
+          <!-- Campos: Margen objetivo -->
+          <div
+            id="campos-margen"
+            class="scenario-fields"
+            aria-labelledby="heading-campos-margen"
+            hidden
+          >
+            <h4 id="heading-campos-margen" class="sr-only">Campos para margen objetivo</h4>
+
+            <div class="form-field" id="field-margen-objetivo">
+              <label for="input-margen-objetivo">
+                Margen objetivo (%)
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="sr-only">(obligatorio)</span>
+              </label>
+              <input
+                type="number"
+                id="input-margen-objetivo"
+                name="targetMarginPercent"
                 min="0"
                 max="99.9"
                 step="0.1"
                 placeholder="40"
+                aria-required="true"
+                aria-describedby="ayuda-margen-objetivo error-margen-objetivo"
               />
+              <span id="ayuda-margen-objetivo" class="help-text">
+                Ingresá el margen que querés alcanzar (entre 0 y 99.9%). El sistema calculará
+                el precio mínimo necesario.
+              </span>
+              <p
+                id="error-margen-objetivo"
+                class="error-text"
+                role="alert"
+                aria-live="assertive"
+                hidden
+              ></p>
             </div>
+          </div>
 
-            <button type="submit" class="btn btn-primary">Calcular escenario</button>
-          </form>
-        </section>
+          <div class="form-actions">
+            <button type="submit" id="btn-calcular-manual" class="btn btn-primary">
+              <span class="btn-icon" aria-hidden="true">📐</span>
+              Calcular escenario
+            </button>
+          </div>
+        </form>
       </section>
 
-      <!-- Results Section -->
-      <section id="results-section" aria-labelledby="results-heading" class="hidden">
-        <h2 id="results-heading">Resultados</h2>
+      <!-- ============================================================
+           SECCIÓN 3: RESULTADOS
+           ============================================================ -->
+      <section
+        id="section-resultados"
+        aria-labelledby="heading-resultados"
+        aria-live="polite"
+        aria-relevant="additions removals"
+        hidden
+      >
+        <h2 id="heading-resultados">Resultados</h2>
 
-        <!-- Loading state -->
-        <div id="results-container"></div>
+        <!-- Classification badge — rendered by ui.js -->
+        <div
+          id="clasificacion-badge"
+          class="classification-badge"
+          role="status"
+          aria-label="Clasificación de rentabilidad"
+          aria-atomic="true"
+        >
+          <!-- ui.js populates: icon + text + classification class -->
+        </div>
 
-        <!-- Error messages -->
-        <div id="error-message"></div>
+        <!-- Summary cards -->
+        <div
+          id="resultado-resumen"
+          class="result-summary"
+          aria-label="Resumen de resultados"
+        >
+          <!-- ui.js populates: precio, costo, ganancia, margen -->
+        </div>
+
+        <!-- --------------------------------------------------------
+             TABLA DE COMPARACIÓN (Req-10, RF-03)
+             Columnas: Métrica | Base | Escenario | Diferencia
+             -------------------------------------------------------- -->
+        <div class="comparison-table" role="region" aria-labelledby="heading-tabla-comparacion">
+          <h3 id="heading-tabla-comparacion">Comparación de escenarios</h3>
+
+          <div class="table-scroll-wrapper" tabindex="0" aria-label="Tabla de comparación, desplazarse horizontalmente si es necesario">
+            <table
+              id="tabla-comparacion"
+              aria-describedby="nota-tabla"
+            >
+              <caption class="sr-only">
+                Comparación entre el escenario base (precio actual) y el escenario simulado.
+                Las diferencias indican el impacto en ganancia y margen.
+              </caption>
+
+              <thead>
+                <tr>
+                  <th scope="col">Métrica</th>
+                  <th scope="col" id="col-base">Base</th>
+                  <th scope="col" id="col-escenario">Escenario</th>
+                  <th scope="col" id="col-diferencia">Diferencia</th>
+                </tr>
+              </thead>
+
+              <tbody id="tabla-comparacion-body">
+                <!-- Row: Precio -->
+                <tr>
+                  <th scope="row">Precio de venta</th>
+                  <td
+                    id="base-precio"
+                    headers="col-base"
+                    aria-label="Precio base"
+                  >—</td>
+                  <td
+                    id="escenario-precio"
+                    headers="col-escenario"
+                    aria-label="Precio en el escenario"
+                  >—</td>
+                  <td
+                    id="delta-precio"
+                    headers="col-diferencia"
+                    aria-label="Diferencia de precio"
+                  >—</td>
+                </tr>
+
+                <!-- Row: Costo total -->
+                <tr>
+                  <th scope="row">Costo total</th>
+                  <td
+                    id="base-costo"
+                    headers="col-base"
+                    aria-label="Costo base"
+                  >—</td>
+                  <td
+                    id="escenario-costo"
+                    headers="col-escenario"
+                    aria-label="Costo en el escenario"
+                  >—</td>
+                  <td
+                    id="delta-costo"
+                    headers="col-diferencia"
+                    aria-label="Diferencia de costo"
+                  >—</td>
+                </tr>
+
+                <!-- Row: Ganancia por unidad -->
+                <tr>
+                  <th scope="row">Ganancia por unidad</th>
+                  <td
+                    id="base-ganancia"
+                    headers="col-base"
+                    aria-label="Ganancia base"
+                  >—</td>
+                  <td
+                    id="escenario-ganancia"
+                    headers="col-escenario"
+                    aria-label="Ganancia en el escenario"
+                  >—</td>
+                  <td
+                    id="delta-ganancia"
+                    headers="col-diferencia"
+                    class="delta-cell"
+                    aria-label="Diferencia de ganancia"
+                  >—</td>
+                </tr>
+
+                <!-- Row: Margen -->
+                <tr>
+                  <th scope="row">Margen (%)</th>
+                  <td
+                    id="base-margen"
+                    headers="col-base"
+                    aria-label="Margen base"
+                  >—</td>
+                  <td
+                    id="escenario-margen"
+                    headers="col-escenario"
+                    aria-label="Margen en el escenario"
+                  >—</td>
+                  <td
+                    id="delta-margen"
+                    headers="col-diferencia"
+                    class="delta-cell"
+                    aria-label="Diferencia de margen en puntos porcentuales"
+                  >—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p id="nota-tabla" class="help-text">
+            Todos los valores en <abbr title="Pesos Argentinos">ARS</abbr>. Los porcentajes de margen
+            se muestran con un decimal. Una diferencia negativa indica reducción respecto al base.
+          </p>
+        </div>
+
+        <!-- --------------------------------------------------------
+             DETALLE EXPANDIBLE (fórmula, versión, umbrales)
+             -------------------------------------------------------- -->
+        <details id="detalles-calculo" class="calculation-details">
+          <summary>
+            <span class="details-icon" aria-hidden="true">ℹ</span>
+            Ver detalle del cálculo
+          </summary>
+
+          <div class="details-content" aria-label="Detalle del cálculo aplicado">
+            <dl>
+              <dt>Fórmula utilizada</dt>
+              <dd id="detalle-formula">—</dd>
+
+              <dt>Versión de fórmula</dt>
+              <dd id="detalle-version">—</dd>
+
+              <dt>Umbral rentable</dt>
+              <dd id="detalle-umbral-safe">—</dd>
+
+              <dt>Umbral margen reducido</dt>
+              <dd id="detalle-umbral-caution">—</dd>
+
+              <dt>Fecha y hora del cálculo</dt>
+              <dd id="detalle-timestamp">—</dd>
+            </dl>
+          </div>
+        </details>
+
+        <!-- Error dentro del bloque de resultados -->
+        <div
+          id="resultado-error"
+          class="error-banner"
+          role="alert"
+          aria-live="assertive"
+          hidden
+        >
+          <p id="resultado-error-mensaje"></p>
+          <button
+            type="button"
+            id="btn-reintentar"
+            class="btn btn-secondary btn-small"
+            aria-label="Reintentar el cálculo"
+          >
+            Reintentar
+          </button>
+        </div>
       </section>
+
+      <!-- ============================================================
+           SECCIÓN 4: EXPLICACIÓN DE BEDROCK (opcional)
+           ============================================================ -->
+      <section
+        id="section-explicacion"
+        aria-labelledby="heading-explicacion"
+        hidden
+      >
+        <h2 id="heading-explicacion">Explicación</h2>
+
+        <div
+          id="explicacion-contenido"
+          class="explanation-box"
+          aria-label="Explicación generada por inteligencia artificial"
+        >
+          <!-- ui.js populates explanation text from Bedrock -->
+        </div>
+
+        <!-- Expandir si > 500 caracteres — controlado por ui.js -->
+        <button
+          type="button"
+          id="btn-ver-mas-explicacion"
+          class="btn btn-secondary btn-small"
+          aria-expanded="false"
+          aria-controls="explicacion-completa"
+          hidden
+        >
+          Ver explicación completa
+        </button>
+
+        <div
+          id="explicacion-completa"
+          class="explanation-full"
+          hidden
+          aria-label="Explicación completa"
+        >
+          <!-- Full text revealed on "Ver más" -->
+        </div>
+
+        <p class="disclaimer-text">
+          <small>
+            <em>
+              Esta explicación es orientativa. Los resultados son simulaciones y no incluyen
+              factores como demanda, competencia, estacionalidad ni logística.
+            </em>
+          </small>
+        </p>
+      </section>
+
     </main>
 
-    <!-- Footer -->
+    <!-- ================================================================
+         FOOTER
+         ================================================================ -->
     <footer role="contentinfo">
-      <p>&copy; 2024 MarginWise. Todos los derechos reservados.</p>
-      <p>
-        <small>
-          Descargo de responsabilidad: Los resultados son simulaciones. Los cálculos no incluyen
-          factores como demanda, competencia o logística.
-        </small>
-      </p>
+      <div class="container">
+        <p>
+          &copy; 2024 MarginWise.
+          <span class="separator" aria-hidden="true">·</span>
+          Simulador de márgenes para pequeños negocios.
+        </p>
+        <p class="disclaimer-text">
+          <small>
+            Los cálculos son simulaciones con fines informativos. No reemplazan el asesoramiento
+            contable o financiero profesional.
+          </small>
+        </p>
+      </div>
     </footer>
 
-    <!-- Scripts -->
-    <script src="js/formatter.js"></script>
-    <script src="js/accessibility.js"></script>
-    <script src="js/api.js"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/app.js"></script>
+    <!-- ================================================================
+         SCRIPTS — deferred so HTML parses fully before execution
+         ================================================================ -->
+    <script src="js/formatter.js" defer></script>
+    <script src="js/accessibility.js" defer></script>
+    <script src="js/api.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script src="js/app.js" defer></script>
   </body>
 </html>
