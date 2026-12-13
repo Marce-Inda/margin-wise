@@ -235,6 +235,30 @@
         "chatSessionId": "sess_3b8a47f0-832c-4014-8ba2-3449f4a49bb5",
         "timestamp": 1797122643366
       }
+    ],
+    "12.1 Create `frontend/src/js/app.js` - orchestration and event handling": [
+      {
+        "executionId": "72f38c0c-9cbc-4595-b4bb-bb1d18d1a1b9",
+        "chatSessionId": "sess_566e13d1-9221-4a88-bc02-c044da425842",
+        "timestamp": 1797123016328
+      },
+      {
+        "executionId": "72f38c0c-9cbc-4595-b4bb-bb1d18d1a1b9",
+        "chatSessionId": "sess_566e13d1-9221-4a88-bc02-c044da425842",
+        "timestamp": 1797123176285
+      }
+    ],
+    "13.1 Create `frontend/src/data/products.json` - embedded demo data": [
+      {
+        "executionId": "2c4623a2-31b5-45cd-9aa6-40f36bad4f63",
+        "chatSessionId": "sess_a1140d4f-142e-40d6-b9dd-11673427f5d3",
+        "timestamp": 1797123473017
+      },
+      {
+        "executionId": "2c4623a2-31b5-45cd-9aa6-40f36bad4f63",
+        "chatSessionId": "sess_a1140d4f-142e-40d6-b9dd-11673427f5d3",
+        "timestamp": 1797123504423
+      }
     ]
   }
 }

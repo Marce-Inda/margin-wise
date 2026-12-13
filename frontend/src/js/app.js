@@ -1,429 +1,550 @@
 /**
  * MarginWise Main Application
- * Orchestrates API calls, UI rendering, and event handling
+ * Orchestrates API calls, UI rendering, and event handling.
+ *
+ * Requirements: RF-01, RF-04, RF-05, RNF-04
+ *
+ * Design constraints:
+ *   1. Graceful degradation: 503 from interpretScenario → showFormFallback()
+ *   2. No financial math here — all calculations go to the backend
+ *   3. Accessibility: every state transition announced via AccessibilityUtils
+ *   4. No hardcoded URLs — resolved from window.APP_CONFIG or fallback
  */
+
+/* global APIClient, UIController, AccessibilityUtils */
 
 class MarginWiseApp {
   constructor() {
+    // Collaborators injected from globals (set in their respective script files)
     this.apiClient = new APIClient();
-    this.uiController = new UIController();
-    this.currentProduct = null;
+    this.ui = new UIController();
+
+    // Application state
+    this.currentProductId = null;
     this.currentResult = null;
     this.products = [];
     this.isLoading = false;
   }
 
+  // ─── Bootstrap ────────────────────────────────────────────────────────────
+
   /**
-   * Initialize the application
+   * Entry point: load products and wire all event listeners.
+   * Called once on DOMContentLoaded.
    */
   async init() {
-    console.log('Initializing MarginWise...');
-
-    // Set up accessibility
-    if (AccessibilityUtils) {
+    // Skip-link and other page-level a11y setup
+    if (typeof AccessibilityUtils !== 'undefined') {
       AccessibilityUtils.initializeSkipLink();
     }
 
-    // Load products
+    // Wire all interactions before the first API call so the page is never
+    // in an unresponsive state.
+    this._attachEventListeners();
+
     await this.loadProducts();
-
-    // Set up event listeners
-    this.setupEventListeners();
-
-    // Check API health
-    const isApiHealthy = await this.apiClient.checkHealth();
-    if (!isApiHealthy) {
-      console.warn('API is not reachable, using fallback data');
-    }
-
-    console.log('MarginWise initialized');
   }
 
+  // ─── Data loading ─────────────────────────────────────────────────────────
+
   /**
-   * Load products from API or fallback data
+   * Fetch the product list from the API.
+   * Falls back to local `data/products.json` if the API is unreachable
+   * (network error or non-2xx response).
+   *
+   * Requirement: RF-01, RNF-04
    */
   async loadProducts() {
-    try {
-      this.uiController.showLoading('Cargando productos...');
+    this._setLoading(true, 'Cargando productos…');
 
+    try {
       let response;
       try {
         response = await this.apiClient.listProducts();
-      } catch (error) {
-        console.warn('Failed to load products from API, using fallback data', error);
-        response = await this.loadFallbackProducts();
+      } catch (apiError) {
+        // Any connectivity or API error → fall back to embedded demo data
+        console.warn('[app] API unavailable, loading fallback products:', apiError.message);
+        response = await this._loadFallbackProducts();
       }
 
-      this.products = response.products || response;
+      // The API may return { products: [...] } or a bare array
+      this.products = Array.isArray(response) ? response : (response.products || []);
 
       if (this.products.length === 0) {
-        throw new Error('No products available');
+        throw new Error('El catálogo de productos está vacío.');
       }
 
-      this.uiController.renderProductSelector(this.products);
-      this.uiController.clearResults('results-container');
-
-      AccessibilityUtils.announceToScreenReader(
-        `${this.products.length} productos cargados`,
-        'polite'
-      );
-    } catch (error) {
-      console.error('Error loading products:', error);
-      this.uiController.showError(
-        'Error al cargar productos. Por favor, intenta nuevamente.',
-        null,
-        'product-selector'
-      );
+      this.ui.renderProductSelector(this.products);
+      this._announce(`${this.products.length} productos disponibles.`, 'polite');
+    } catch (err) {
+      console.error('[app] loadProducts failed:', err);
+      this.ui.showError('No se pudo cargar el catálogo de productos. Recargá la página.');
+      this._announce('Error al cargar productos.', 'assertive');
+    } finally {
+      this._setLoading(false);
     }
   }
 
   /**
-   * Load fallback product data
+   * Load embedded demo products from the static JSON file.
+   * @returns {Promise<{ products: Array }>}
+   * @private
    */
-  async loadFallbackProducts() {
-    try {
-      const response = await fetch('data/products.json');
-      return await response.json();
-    } catch (error) {
-      console.error('Error loading fallback products:', error);
-      return { products: [] };
+  async _loadFallbackProducts() {
+    const response = await fetch('data/products.json');
+    if (!response.ok) {
+      throw new Error(`Failed to load fallback data: ${response.status}`);
     }
+    return response.json();
   }
 
+  // ─── Event wiring ─────────────────────────────────────────────────────────
+
   /**
-   * Set up event listeners
+   * Attach all DOM event listeners.
+   * Uses event delegation on the document for elements that may be
+   * dynamically inserted (e.g. the product radio group).
+   * @private
    */
-  setupEventListeners() {
-    // Product selection
+  _attachEventListeners() {
+    // ── Product selection (radio buttons) ──────────────────────────────────
+    // Delegate from document because ui.js dynamically renders the radio group.
     document.addEventListener('change', (e) => {
-      if (e.target.name === 'product') {
+      if (e.target.name === 'productId') {
         this.handleProductSelect(e.target.value);
       }
-      if (e.target.name === 'scenario-type') {
-        this.handleScenarioTypeChange(e.target.value);
+      // Scenario type toggle inside the manual form
+      if (e.target.name === 'scenarioType') {
+        this._handleScenarioTypeChange(e.target.value);
       }
     });
 
-    // Query form submission
-    const queryForm = document.getElementById('query-form');
-    if (queryForm) {
-      queryForm.addEventListener('submit', (e) => {
+    // ── Natural language query form ─────────────────────────────────────────
+    const formConsulta = document.getElementById('form-consulta');
+    if (formConsulta) {
+      formConsulta.addEventListener('submit', (e) => {
         e.preventDefault();
-        this.handleScenarioQuery();
+        const query = (document.getElementById('input-consulta')?.value || '').trim();
+        this.handleScenarioQuery(query);
       });
     }
 
-    // Fallback form submission
-    const fallbackForm = document.getElementById('form-fallback');
-    if (fallbackForm) {
-      fallbackForm.addEventListener('submit', (e) => {
+    // ── Manual fallback form ────────────────────────────────────────────────
+    const formManual = document.getElementById('form-manual');
+    if (formManual) {
+      formManual.addEventListener('submit', (e) => {
         e.preventDefault();
-        this.handleFormBasedScenario();
+        this.handleFormBasedScenario(new FormData(formManual));
       });
     }
+
+    // ── Retry button inside the results error banner ────────────────────────
+    const btnReintentar = document.getElementById('btn-reintentar');
+    if (btnReintentar) {
+      btnReintentar.addEventListener('click', () => {
+        this._clearResultsError();
+        if (this.currentProductId) {
+          // Re-submit whichever form was last visible
+          const formManual = document.getElementById('form-manual');
+          const formConsulta = document.getElementById('form-consulta');
+          if (formManual && !formManual.hidden) {
+            formManual.requestSubmit();
+          } else if (formConsulta && !formConsulta.hidden) {
+            formConsulta.requestSubmit();
+          }
+        }
+      });
+    }
+
+    // ── Keyboard shortcut: Escape to clear ─────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this._clearResultsError();
+      }
+    });
   }
 
+  // ─── User interaction handlers ────────────────────────────────────────────
+
   /**
-   * Handle product selection
+   * Called when the user selects a product radio button.
+   * Stores the selection and enables the scenario input.
+   *
+   * @param {string} productId
    */
   handleProductSelect(productId) {
-    this.currentProduct = this.products.find((p) => p.productId === productId);
-
-    if (!this.currentProduct) {
-      console.error('Product not found:', productId);
+    const product = this.products.find((p) => p.productId === productId);
+    if (!product) {
+      console.warn('[app] Unknown productId:', productId);
       return;
     }
 
-    console.log('Selected product:', this.currentProduct);
+    this.currentProductId = productId;
 
-    // Show scenario section
-    const scenarioSection = document.getElementById('scenario-section');
-    if (scenarioSection) {
-      scenarioSection.classList.remove('hidden');
+    // Enable the natural language query input (may be disabled until a product
+    // is chosen on first load)
+    const inputConsulta = document.getElementById('input-consulta');
+    if (inputConsulta) {
+      inputConsulta.disabled = false;
+    }
+    const btnAnalizar = document.getElementById('btn-analizar');
+    if (btnAnalizar) {
+      btnAnalizar.disabled = false;
     }
 
-    // Clear previous results
-    this.uiController.clearResults('results-container');
+    // Clear any stale validation error on the product section
+    this.ui.clearError('producto');
 
-    AccessibilityUtils.announceToScreenReader(
-      `${this.currentProduct.name} seleccionado`,
-      'polite'
-    );
+    this._announce(`Producto seleccionado: ${product.name}`, 'polite');
   }
 
   /**
-   * Handle scenario type change in fallback form
+   * Process a natural language query.
+   * Calls interpretScenario (Bedrock); on 503 falls back to the manual form.
+   *
+   * @param {string} query - Free text from the user
+   * Requirements: RF-04
    */
-  handleScenarioTypeChange(type) {
-    const discountFields = document.getElementById('fallback-discount-fields');
-    const marginFields = document.getElementById('fallback-target-margin-fields');
+  async handleScenarioQuery(query) {
+    if (!this._assertProductSelected()) return;
 
-    if (discountFields) {
-      discountFields.classList.toggle('hidden', type !== 'discount');
-    }
-    if (marginFields) {
-      marginFields.classList.toggle('hidden', type !== 'target-margin');
-    }
-  }
-
-  /**
-   * Handle natural language scenario query
-   */
-  async handleScenarioQuery() {
-    if (!this.currentProduct) {
-      this.uiController.showError('Por favor, selecciona un producto primero');
-      return;
-    }
-
-    const queryInput = document.getElementById('query-input');
-    const query = queryInput.value.trim();
-
+    // Validate query input
     if (!query) {
-      this.uiController.showError('Por favor, describe tu escenario');
+      this.ui.showError('Escribí tu pregunta antes de continuar.', 'input-consulta');
       return;
     }
 
-    this.isLoading = true;
-    this.uiController.showLoading('Interpretando tu pregunta...');
+    this._setLoading(true, 'Interpretando tu pregunta…');
+    this._clearResultsError();
 
     try {
-      // Interpret query
-      const interpretation = await this.apiClient.interpretQuery(query, {
-        productId: this.currentProduct.productId,
+      // interpretScenario calls POST /api/scenario/interpret (Bedrock)
+      const interpretation = await this.apiClient.interpretScenario(query, {
+        productId: this.currentProductId,
       });
 
+      // If Bedrock asks for clarification, surface the question instead of
+      // proceeding with a low-confidence interpretation.
       if (interpretation.clarificationNeeded) {
-        this.uiController.showError(
-          `¿Podrías aclarar? ${interpretation.clarificationPrompts.join(' ')}`,
-          null,
-          'results-container'
-        );
-        this.showFormFallback();
+        this._showClarification(interpretation);
+        this._setLoading(false);
         return;
       }
 
-      // Calculate scenario based on interpretation
-      const result = await this.calculateScenario(interpretation.intent, interpretation.parameters);
+      // Execute the interpreted scenario deterministically
+      const result = await this._executeIntent(interpretation);
+      await this._presentResult(result);
 
-      // Get explanation
-      let explanation = '';
-      try {
-        const explanationResponse = await this.apiClient.explainResult(result);
-        explanation = explanationResponse.explanation || '';
-      } catch (error) {
-        console.warn('Failed to get explanation:', error);
-      }
+    } catch (err) {
+      this._setLoading(false);
+      console.error('[app] handleScenarioQuery error:', err);
 
-      // Display results
-      this.showScenarioResults(result, explanation);
-      this.isLoading = false;
-    } catch (error) {
-      console.error('Error processing query:', error);
-
-      if (error.status === 503) {
-        this.uiController.showError(
-          'El servicio de interpretación no está disponible. Usa el formulario manual.',
-          null,
-          'results-container'
+      if (err.type === 'BedrockError' || err.status === 503) {
+        // Bedrock unavailable — degrade to manual form
+        this.ui.showFormFallback();
+        this._announce(
+          'Interpretación de lenguaje natural no disponible. Usá el formulario.',
+          'polite'
         );
-        this.showFormFallback();
       } else {
-        this.uiController.showError(
-          `Error: ${error.message || 'No se pudo procesar tu pregunta'}`,
-          null,
-          'results-container'
+        this.ui.showResultError(
+          err.message || 'No se pudo procesar tu pregunta. Intentá de nuevo.'
         );
       }
-      this.isLoading = false;
     }
   }
 
   /**
-   * Handle form-based scenario (fallback)
+   * Process a manual form submission (Bedrock fallback path).
+   * Reads the selected scenario type and calls the appropriate API endpoint.
+   *
+   * @param {FormData} formData
+   * Requirements: RF-05
    */
-  async handleFormBasedScenario() {
-    if (!this.currentProduct) {
-      this.uiController.showError('Por favor, selecciona un producto primero');
-      return;
-    }
+  async handleFormBasedScenario(formData) {
+    if (!this._assertProductSelected()) return;
 
-    const scenarioType = document.querySelector('input[name="scenario-type"]:checked').value;
-    const resultsContainer = document.getElementById('results-container');
-
-    this.isLoading = true;
-    this.uiController.showLoading('Calculando...');
+    const scenarioType = formData.get('scenarioType') || 'discount';
+    this._setLoading(true, 'Calculando escenario…');
+    this._clearResultsError();
 
     try {
-      let result;
-
-      switch (scenarioType) {
-        case 'discount':
-          const discountPercent = parseFloat(
-            document.getElementById('discount-percent').value
-          );
-          if (isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-            throw new Error('El descuento debe estar entre 0 y 100%');
-          }
-          result = await this.apiClient.simulateDiscount(
-            this.currentProduct.productId,
-            discountPercent
-          );
-          break;
-
-        case '2x1':
-          result = await this.apiClient.simulate2x1(this.currentProduct.productId);
-          break;
-
-        case 'target-margin':
-          const targetMargin = parseFloat(
-            document.getElementById('target-margin').value
-          );
-          if (isNaN(targetMargin) || targetMargin < 0 || targetMargin > 99.9) {
-            throw new Error('El margen debe estar entre 0 y 99.9%');
-          }
-          result = await this.apiClient.calculateTargetPrice(
-            this.currentProduct.productId,
-            targetMargin
-          );
-          break;
-
-        default:
-          throw new Error('Tipo de escenario no válido');
-      }
-
-      this.showScenarioResults(result);
-      this.isLoading = false;
-    } catch (error) {
-      console.error('Error calculating scenario:', error);
-      this.uiController.showError(
-        `Error: ${error.message || 'No se pudo calcular el escenario'}`,
-        null,
-        'results-container'
+      const result = await this._executeFormScenario(scenarioType, formData);
+      await this._presentResult(result);
+    } catch (err) {
+      this._setLoading(false);
+      console.error('[app] handleFormBasedScenario error:', err);
+      this.ui.showResultError(
+        err.message || 'No se pudo calcular el escenario. Revisá los valores ingresados.'
       );
-      this.isLoading = false;
     }
   }
 
-  /**
-   * Calculate scenario based on intent
-   */
-  async calculateScenario(intent, parameters) {
-    switch (intent) {
-      case 'simulate_discount':
-        return await this.apiClient.simulateDiscount(
-          parameters.productId || this.currentProduct.productId,
-          parameters.discountPercent || 0
-        );
+  // ─── Scenario execution ───────────────────────────────────────────────────
 
+  /**
+   * Execute the scenario described by a Bedrock interpretation object.
+   *
+   * @param {{ intent: string, productId?: string, discountPercent?: number, … }} interpretation
+   * @returns {Promise<Object>} Result_Contract
+   * @private
+   */
+  async _executeIntent(interpretation) {
+    const productId = interpretation.productId || this.currentProductId;
+
+    switch (interpretation.intent) {
+      case 'simulate_discount':
+        return this.apiClient.simulateDiscount(productId, interpretation.discountPercent ?? 0);
+
+      case 'simulate_2x1':
       case 'simulate_promotion':
-        if (parameters.promotionType === '2x1') {
-          return await this.apiClient.simulate2x1(
-            parameters.productId || this.currentProduct.productId
+        if (interpretation.promotionType === 'combo') {
+          return this.apiClient.simulateCombo(
+            interpretation.productIds || [productId],
+            interpretation.quantities || [],
+            interpretation.comboDiscount || 0
           );
-        } else if (parameters.promotionType === 'combo') {
-          return await this.apiClient.simulateCombo(parameters.productIds || []);
         }
-        break;
+        // Default promotion intent → 2x1
+        return this.apiClient.simulate2x1(productId);
 
       case 'simulate_target_margin':
-        return await this.apiClient.calculateTargetPrice(
-          parameters.productId || this.currentProduct.productId,
-          parameters.targetMarginPercent || 40
+        return this.apiClient.calculateTargetPrice(
+          productId,
+          interpretation.targetMarginPercent ?? 40
         );
 
+      case 'calculate_margin':
       default:
-        throw new Error(`Unknown intent: ${intent}`);
+        return this.apiClient.calculateMargin(productId);
     }
   }
 
   /**
-   * Show scenario results
+   * Execute a scenario from the manual fallback form values.
+   *
+   * @param {string} scenarioType - Value of the scenarioType radio
+   * @param {FormData} formData
+   * @returns {Promise<Object>} Result_Contract
+   * @private
    */
-  showScenarioResults(result, explanation = '') {
-    if (!result) {
-      this.uiController.showError('Resultado inválido');
-      return;
+  async _executeFormScenario(scenarioType, formData) {
+    const productId = this.currentProductId;
+
+    switch (scenarioType) {
+      case 'discount': {
+        const discountPercent = parseFloat(formData.get('discountPercent'));
+        if (isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+          throw new Error('El descuento debe ser un número entre 0 y 100.');
+        }
+        return this.apiClient.simulateDiscount(productId, discountPercent);
+      }
+
+      case '2x1':
+        return this.apiClient.simulate2x1(productId);
+
+      case 'combo': {
+        const comboProductIds = formData.getAll('comboProductIds');
+        if (comboProductIds.length < 2) {
+          throw new Error('Seleccioná al menos 2 productos para el combo.');
+        }
+        const comboDiscount = parseFloat(formData.get('comboDiscountPercent') || '0') || 0;
+        return this.apiClient.simulateCombo(comboProductIds, [], comboDiscount);
+      }
+
+      case 'target-margin': {
+        const targetMarginPercent = parseFloat(formData.get('targetMarginPercent'));
+        if (isNaN(targetMarginPercent) || targetMarginPercent < 0 || targetMarginPercent > 99.9) {
+          throw new Error('El margen objetivo debe ser un número entre 0 y 99.9.');
+        }
+        return this.apiClient.calculateTargetPrice(productId, targetMarginPercent);
+      }
+
+      default:
+        throw new Error(`Tipo de escenario desconocido: ${scenarioType}`);
     }
+  }
 
-    // Show results section
-    const resultsSection = document.getElementById('results-section');
-    if (resultsSection) {
-      resultsSection.classList.remove('hidden');
-    }
+  // ─── Result presentation ──────────────────────────────────────────────────
 
-    // Clear error messages
-    const errorDiv = document.getElementById('error-message');
-    if (errorDiv) {
-      errorDiv.innerHTML = '';
-    }
-
-    // Build results display
-    const container = document.getElementById('results-container');
-    container.innerHTML = '';
-
-    // Classification badge
-    if (result.classification) {
-      const badgeDiv = document.createElement('div');
-      badgeDiv.id = 'classification-badge-container';
-      this.uiController.renderClassificationBadge(result.classification, 'classification-badge-container');
-      container.appendChild(badgeDiv);
-    }
-
-    // Comparison table
-    const tableDiv = document.createElement('div');
-    tableDiv.className = 'comparison-table-container';
-    this.uiController.renderComparisonTable(result, 'comparison-table-container');
-    container.appendChild(tableDiv);
-
-    // Explanation
-    if (explanation) {
-      const explDiv = document.createElement('div');
-      explDiv.className = 'explanation-container';
-      this.uiController.renderExplanation(explanation, 'explanation-container');
-      container.appendChild(explDiv);
-    }
-
-    // Store result for later use
+  /**
+   * Render a Result_Contract and optionally request a Bedrock explanation.
+   * Always shows the numeric results even when the explanation call fails.
+   *
+   * @param {Object} result - Result_Contract from the backend
+   * @private
+   */
+  async _presentResult(result) {
     this.currentResult = result;
 
-    // Focus on results for screen readers
-    this.uiController.focusResults('results-container');
+    // Render the numbers immediately — explanation is optional
+    this.ui.renderResults(result);
+    this._setLoading(false);
+    this.ui.focusResults();
 
-    // Announce success
-    AccessibilityUtils.announceToScreenReader('Escenario calculado exitosamente', 'assertive');
+    // Try to get an AI explanation; degrade silently if Bedrock is unavailable
+    let explanationData = null;
+    try {
+      const explanationResponse = await this.apiClient.explainResult(result);
+      if (explanationResponse && explanationResponse.explanation) {
+        explanationData = explanationResponse;
+      }
+    } catch (explanationErr) {
+      // Not a user-visible error — just skip the explanation panel
+      console.warn('[app] explainResult failed (non-critical):', explanationErr.message);
+    }
+
+    this.ui.renderExplanation(explanationData);
+
+    this._announce('Resultados del escenario listos.', 'polite');
   }
 
+  // ─── Scenario type toggle (manual form) ──────────────────────────────────
+
   /**
-   * Show fallback form
+   * Show only the fields relevant to the selected scenario type.
+   * The other field groups are hidden to avoid cluttering the form.
+   *
+   * @param {string} scenarioType
+   * @private
    */
-  showFormFallback() {
-    const fallbackForm = document.getElementById('form-fallback');
-    if (fallbackForm) {
-      fallbackForm.classList.remove('hidden');
+  _handleScenarioTypeChange(scenarioType) {
+    const groups = {
+      discount: 'campos-descuento',
+      '2x1': 'campos-2x1',
+      combo: 'campos-combo',
+      'target-margin': 'campos-margen',
+    };
+
+    Object.entries(groups).forEach(([type, id]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.hidden = type !== scenarioType;
+    });
+  }
+
+  // ─── Clarification handling ───────────────────────────────────────────────
+
+  /**
+   * Surface a clarification request from Bedrock to the user.
+   * Shows the clarification panel (pre-existing in index.html).
+   *
+   * @param {{ clarificationMessage?: string, clarificationPrompts?: string[] }} interpretation
+   * @private
+   */
+  _showClarification(interpretation) {
+    const panel = document.getElementById('clarification-panel');
+    const msgEl = document.getElementById('clarification-message');
+    const listEl = document.getElementById('clarification-prompts');
+
+    if (!panel) return;
+
+    if (msgEl) {
+      msgEl.textContent =
+        interpretation.clarificationMessage ||
+        'Necesito un poco más de información para entender tu pregunta.';
+    }
+
+    if (listEl) {
+      listEl.innerHTML = '';
+      const prompts = interpretation.clarificationPrompts || [];
+      prompts.forEach((prompt) => {
+        const li = document.createElement('li');
+        li.textContent = prompt;
+        listEl.appendChild(li);
+      });
+    }
+
+    panel.hidden = false;
+    this._announce('Se necesita información adicional. Revisá las sugerencias.', 'polite');
+  }
+
+  // ─── Loading state ────────────────────────────────────────────────────────
+
+  /**
+   * Toggle the loading spinner and disable/enable all submit buttons.
+   *
+   * @param {boolean} loading
+   * @param {string}  [message] - Announced to screen readers when loading starts
+   * @private
+   */
+  _setLoading(loading, message = 'Cargando…') {
+    this.isLoading = loading;
+    this.ui.setLoading(loading);
+
+    if (loading && message) {
+      this._announce(message, 'polite');
     }
   }
 
+  // ─── Error recovery ───────────────────────────────────────────────────────
+
   /**
-   * Hide fallback form
+   * Hide the results error banner so the user can try again with a clean slate.
+   * @private
    */
-  hideFormFallback() {
-    const fallbackForm = document.getElementById('form-fallback');
-    if (fallbackForm) {
-      fallbackForm.classList.add('hidden');
+  _clearResultsError() {
+    const errorBanner = document.getElementById('resultado-error');
+    if (errorBanner) {
+      errorBanner.hidden = true;
+    }
+  }
+
+  // ─── Guards ───────────────────────────────────────────────────────────────
+
+  /**
+   * Verify that a product has been chosen.
+   * Shows an accessible error and returns false when no product is selected.
+   *
+   * @returns {boolean}
+   * @private
+   */
+  _assertProductSelected() {
+    if (this.currentProductId) return true;
+
+    this.ui.showError('Primero seleccioná un producto de la lista.', 'product-radio-group');
+    this._announce('Por favor, seleccioná un producto antes de continuar.', 'assertive');
+    return false;
+  }
+
+  // ─── Utilities ────────────────────────────────────────────────────────────
+
+  /**
+   * Thin wrapper around AccessibilityUtils.announceToScreenReader.
+   * No-ops gracefully if the utility is not available.
+   *
+   * @param {string}           message
+   * @param {'polite'|'assertive'} urgency
+   * @private
+   */
+  _announce(message, urgency = 'polite') {
+    if (typeof AccessibilityUtils !== 'undefined') {
+      AccessibilityUtils.announceToScreenReader(message, urgency === 'polite');
     }
   }
 }
 
-// Initialize app when DOM is ready
+// ─── Bootstrap ────────────────────────────────────────────────────────────────
+
+// Wait for all deferred scripts to have executed before constructing the app.
+// (formatter.js, accessibility.js, api.js, ui.js all use `defer` in index.html.)
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    const app = new MarginWiseApp();
-    app.init();
-    // Make app globally available for debugging
-    window.marginwiseApp = app;
-  });
+  document.addEventListener('DOMContentLoaded', _bootstrapApp);
 } else {
+  _bootstrapApp();
+}
+
+function _bootstrapApp() {
   const app = new MarginWiseApp();
   app.init();
-  window.marginwiseApp = app;
+
+  // Expose as a singleton for debugging from the browser console.
+  if (typeof window !== 'undefined') {
+    window.marginwiseApp = app;
+  }
+}
+
+// CommonJS export for test environments
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = MarginWiseApp;
 }

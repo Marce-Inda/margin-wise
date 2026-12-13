@@ -1,40 +1,35 @@
-{
-  "products": [
-    {
-      "productId": "cafe_mediano",
-      "name": "Café Mediano",
-      "price": 2500,
-      "costInsumos": 800,
-      "costEmpaque": 150,
-      "costOperativo": 400,
-      "commissionPercent": 0,
-      "commissionFixed": 0,
-      "currency": "ARS",
-      "description": "Medium coffee - classic beverage"
-    },
-    {
-      "productId": "medialuna",
-      "name": "Medialunas (par)",
-      "price": 1500,
-      "costInsumos": 450,
-      "costEmpaque": 50,
-      "costOperativo": 200,
-      "commissionPercent": 0,
-      "commissionFixed": 0,
-      "currency": "ARS",
-      "description": "Pair of croissants - fresh pastry"
-    },
-    {
-      "productId": "cortado",
-      "name": "Cortado",
-      "price": 2000,
-      "costInsumos": 600,
-      "costEmpaque": 100,
-      "costOperativo": 300,
-      "commissionPercent": 0,
-      "commissionFixed": 0,
-      "currency": "ARS",
-      "description": "Small coffee with milk - popular choice"
-    }
-  ]
-}
+[
+  {
+    "productId": "cafe_mediano",
+    "name": "Café Mediano",
+    "price": 2500,
+    "costInsumos": 800,
+    "costEmpaque": 150,
+    "costOperativo": 400,
+    "commissionPercent": 0,
+    "commissionFixed": 0,
+    "currency": "ARS"
+  },
+  {
+    "productId": "medialuna",
+    "name": "Medialuna",
+    "price": 1500,
+    "costInsumos": 400,
+    "costEmpaque": 50,
+    "costOperativo": 150,
+    "commissionPercent": 0,
+    "commissionFixed": 0,
+    "currency": "ARS"
+  },
+  {
+    "productId": "cortado",
+    "name": "Cortado",
+    "price": 2000,
+    "costInsumos": 600,
+    "costEmpaque": 100,
+    "costOperativo": 300,
+    "commissionPercent": 0,
+    "commissionFixed": 0,
+    "currency": "ARS"
+  }
+]

@@ -295,7 +295,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 12. Implement Main Application Logic
 
-- [ ] 12.1 Create `frontend/src/js/app.js` - orchestration and event handling
+- [x] 12.1 Create `frontend/src/js/app.js` - orchestration and event handling
   - Implement MarginWiseApp class with constructor()
   - Implement `init()` - load products, attach event listeners on DOMContentLoaded
   - Implement `loadProducts()` - call apiClient.listProducts(), render selector
@@ -309,7 +309,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 13. Create Fallback Product Data
 
-- [ ] 13.1 Create `frontend/src/data/products.json` - embedded demo data
+- [x] 13.1 Create `frontend/src/data/products.json` - embedded demo data
   - Include 3 synthetic coffee shop products:
     - cafe_mediano (medium coffee)
     - medialuna (croissant)
