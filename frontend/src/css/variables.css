@@ -45,6 +45,7 @@
   --bg-primary: var(--color-white);
   --bg-secondary: var(--color-gray-50);
   --bg-tertiary: var(--color-gray-100);
+  --bg-page: #f0f2f5; /* page-level background behind cards */
   --bg-overlay: rgba(0, 0, 0, 0.5);
   
   /* Text Colors */
