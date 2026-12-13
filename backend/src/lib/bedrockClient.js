@@ -439,7 +439,7 @@ function parseJSONResponse(text) {
  * @throws {Error} With appropriate error code if Bedrock fails
  */
 async function interpretQuery(client, query, options = {}) {
-  const { context = '', requestId = 'unknown', config = {} } = options;
+  const { context = '', previousScenario = null, requestId = 'unknown', config = {} } = options;
 
   // Validate input
   if (!query || typeof query !== 'string' || query.trim() === '') {
@@ -463,9 +463,9 @@ async function interpretQuery(client, query, options = {}) {
   // Current prompt version: see PROMPT_VERSION in prompts.js.
   const systemPrompt = INTERPRET_QUERY_SYSTEM_PROMPT;
 
-  const userMessage = context 
-    ? `Previous context: ${context}\n\nNew query: ${query}`
-    : query;
+  const userMessage = previousScenario
+    ? `Previous scenario: ${JSON.stringify(previousScenario)}\n\nNew query: ${query}`
+    : (context ? `Previous context: ${context}\n\nNew query: ${query}` : query);
 
   try {
     // Call Bedrock with retry logic
