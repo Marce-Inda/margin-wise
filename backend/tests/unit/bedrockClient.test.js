@@ -70,6 +70,24 @@ describe('bedrockClient', () => {
       expect(result).toEqual(response);
     });
 
+    // Task 2.2 — explicit test with all new fields populated (non-null quantity)
+    // Validates: Requirements 1.2
+    it('should accept a valid v2 response with all new fields populated', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: 30,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.94,
+        requiresConfirmation: false
+      };
+
+      const result = validateInterpretQueryResponse(response);
+      expect(result).toEqual(response);
+    });
+
     it('should accept response with null optional fields', () => {
       const response = {
         intent: 'simulate_two_for_one',
