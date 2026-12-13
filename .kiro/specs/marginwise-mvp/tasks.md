@@ -325,7 +325,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 14. Create Deployment Infrastructure
 
-- [ ] 14.1 Complete `backend/template.yaml` - full AWS SAM configuration
+- [x] 14.1 Complete `backend/template.yaml` - full AWS SAM configuration
   - Define all Lambda functions as ServerlessFunction resources
   - Define API Gateway with CORS enabled for FRONTEND_URL
   - Define DynamoDB tables with on-demand billing
@@ -336,7 +336,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Document all resource ARNs for reference
   - _Requirements: Req-17 AC-6, RNF-01_
 
-- [ ] 14.2 Create `scripts/deploy-backend.sh` - backend deployment script
+- [x] 14.2 Create `scripts/deploy-backend.sh` - backend deployment script
   - Build backend: npm install, npm run build (if applicable)
   - Validate SAM template: sam validate
   - Deploy SAM: sam deploy --guided or with parameters
@@ -346,7 +346,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Create .env.deployed file with deployed resources
   - _Requirements: Req-17 AC-6_
 
-- [ ] 14.3 Create `scripts/deploy-frontend.sh` - frontend deployment script
+- [x] 14.3 Create `scripts/deploy-frontend.sh` - frontend deployment script
   - Build frontend assets
   - Set API_BASE_URL environment variable from deployment
   - Deploy to S3: aws s3 sync frontend/dist s3://bucket-name
@@ -355,7 +355,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Verify deployment: check health endpoint
   - _Requirements: Req-19 AC-2_
 
-- [ ] 14.4 Create `scripts/load-test-data.sh` - populate DynamoDB with demo data
+- [x] 14.4 Create `scripts/load-test-data.sh` - populate DynamoDB with demo data
   - Load 3 demo products into marginwise-products-mvp table
   - Load rentability thresholds into marginwise-config-mvp table
   - Verify data loaded successfully

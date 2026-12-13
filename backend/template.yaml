@@ -342,7 +342,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-list-products-${Environment}'
       CodeUri: src/
-      Handler: handlers/listProducts.handler
+      Handler: handlers/listProductsHandler.handler
       Role: !GetAtt ReadProductsRole.Arn
       Description: Fetch product catalog; also handles single product by productId path param
       Layers:
@@ -367,7 +367,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-create-product-${Environment}'
       CodeUri: src/
-      Handler: handlers/createProduct.handler
+      Handler: handlers/createProductHandler.handler
       Role: !GetAtt WriteProductsRole.Arn
       Description: Add a new product to the catalog
       Layers:
@@ -386,7 +386,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-calculate-margin-${Environment}'
       CodeUri: src/
-      Handler: handlers/calculateMargin.handler
+      Handler: handlers/calculateMarginHandler.handler
       Role: !GetAtt ReadProductsRole.Arn
       Description: Compute cost, profit, and margin for discount and target-margin scenarios
       Layers:
@@ -411,7 +411,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-simulate-promotion-${Environment}'
       CodeUri: src/
-      Handler: handlers/simulatePromotion.handler
+      Handler: handlers/simulatePromotionHandler.handler
       Role: !GetAtt ReadProductsRole.Arn
       Description: Apply 2x1 and combo promotion logic
       Layers:
@@ -436,7 +436,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-interpret-scenario-${Environment}'
       CodeUri: src/
-      Handler: handlers/interpretScenario.handler
+      Handler: handlers/interpretScenarioHandler.handler
       Role: !GetAtt BedrockRole.Arn
       Description: Use Bedrock to parse a natural language pricing query
       Timeout: 60
@@ -456,7 +456,7 @@ Resources:
     Properties:
       FunctionName: !Sub 'marginwise-explain-result-${Environment}'
       CodeUri: src/
-      Handler: handlers/explainResult.handler
+      Handler: handlers/explainResultHandler.handler
       Role: !GetAtt BedrockRole.Arn
       Description: Use Bedrock to generate a natural language explanation of scenario results
       Timeout: 60
@@ -501,6 +501,143 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+
+  # --- Per-function P99 duration alarms (threshold: 10 000 ms) ---
+
+  ListProductsDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-list-products-duration-${Environment}'
+      AlarmDescription: Alert when listProducts P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ListProductsFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  CreateProductDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-create-product-duration-${Environment}'
+      AlarmDescription: Alert when createProduct P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref CreateProductFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  CalculateMarginDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-calculate-margin-duration-${Environment}'
+      AlarmDescription: Alert when calculateMargin P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref CalculateMarginFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  SimulatePromotionDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-simulate-promotion-duration-${Environment}'
+      AlarmDescription: Alert when simulatePromotion P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SimulatePromotionFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  InterpretScenarioDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-interpret-scenario-duration-${Environment}'
+      AlarmDescription: Alert when interpretScenario P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InterpretScenarioFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  ExplainResultDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'marginwise-explain-result-duration-${Environment}'
+      AlarmDescription: Alert when explainResult P99 duration exceeds 10 seconds
+      MetricName: Duration
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ExplainResultFunction
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+# =========================================================================
+# Quick-Reference: Major Resource ARNs and Names
+# =========================================================================
+# DynamoDB Tables
+#   Products:   ARN: !GetAtt ProductsTable.Arn       Name: marginwise-products-mvp
+#   Scenarios:  ARN: !GetAtt ScenariosTable.Arn      Name: marginwise-scenarios-mvp
+#   Config:     ARN: !GetAtt ConfigTable.Arn         Name: marginwise-config-mvp
+#
+# IAM Roles
+#   ReadProducts: ARN: !GetAtt ReadProductsRole.Arn
+#   WriteProducts: ARN: !GetAtt WriteProductsRole.Arn
+#   Bedrock:      ARN: !GetAtt BedrockRole.Arn
+#
+# Lambda Functions
+#   listProducts:       ARN: !GetAtt ListProductsFunction.Arn
+#   createProduct:      ARN: !GetAtt CreateProductFunction.Arn
+#   calculateMargin:    ARN: !GetAtt CalculateMarginFunction.Arn
+#   simulatePromotion:  ARN: !GetAtt SimulatePromotionFunction.Arn
+#   interpretScenario:  ARN: !GetAtt InterpretScenarioFunction.Arn
+#   explainResult:      ARN: !GetAtt ExplainResultFunction.Arn
+#
+# API Gateway
+#   Endpoint: !Sub 'https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+#
+# CloudWatch Log Groups
+#   /aws/lambda/marginwise-list-products-${Environment}
+#   /aws/lambda/marginwise-create-product-${Environment}
+#   /aws/lambda/marginwise-calculate-margin-${Environment}
+#   /aws/lambda/marginwise-simulate-promotion-${Environment}
+#   /aws/lambda/marginwise-interpret-scenario-${Environment}
+#   /aws/lambda/marginwise-explain-result-${Environment}
+# =========================================================================
 
 # =========================================================================
 # Outputs

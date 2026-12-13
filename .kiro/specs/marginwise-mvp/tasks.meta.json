@@ -259,6 +259,54 @@
         "chatSessionId": "sess_a1140d4f-142e-40d6-b9dd-11673427f5d3",
         "timestamp": 1797123504423
       }
+    ],
+    "14.1 Complete `backend/template.yaml` - full AWS SAM configuration": [
+      {
+        "executionId": "ee8c26b6-95e5-4b28-9b87-7ebf1bfb5f46",
+        "chatSessionId": "sess_27536522-a9f6-4a63-a0ff-662179143d1f",
+        "timestamp": 1797123642101
+      },
+      {
+        "executionId": "ee8c26b6-95e5-4b28-9b87-7ebf1bfb5f46",
+        "chatSessionId": "sess_27536522-a9f6-4a63-a0ff-662179143d1f",
+        "timestamp": 1797123768110
+      }
+    ],
+    "14.2 Create `scripts/deploy-backend.sh` - backend deployment script": [
+      {
+        "executionId": "06e0e2fc-a582-446f-9a87-b210ba444878",
+        "chatSessionId": "sess_aa1744bb-285c-42dd-971c-b4e3d30d80ce",
+        "timestamp": 1797123859596
+      },
+      {
+        "executionId": "06e0e2fc-a582-446f-9a87-b210ba444878",
+        "chatSessionId": "sess_aa1744bb-285c-42dd-971c-b4e3d30d80ce",
+        "timestamp": 1797124215891
+      }
+    ],
+    "14.3 Create `scripts/deploy-frontend.sh` - frontend deployment script": [
+      {
+        "executionId": "48429bd3-dc89-411c-a80e-f95456fe22d4",
+        "chatSessionId": "sess_3e34b5c2-dd1c-4e67-8501-b44327af9bf3",
+        "timestamp": 1797124278023
+      },
+      {
+        "executionId": "48429bd3-dc89-411c-a80e-f95456fe22d4",
+        "chatSessionId": "sess_3e34b5c2-dd1c-4e67-8501-b44327af9bf3",
+        "timestamp": 1797124569137
+      }
+    ],
+    "14.4 Create `scripts/load-test-data.sh` - populate DynamoDB with demo data": [
+      {
+        "executionId": "6852f9d3-1e2e-4384-8462-620511b3b3ce",
+        "chatSessionId": "sess_95c02c29-7222-4476-9769-575f56403545",
+        "timestamp": 1797124609769
+      },
+      {
+        "executionId": "6852f9d3-1e2e-4384-8462-620511b3b3ce",
+        "chatSessionId": "sess_95c02c29-7222-4476-9769-575f56403545",
+        "timestamp": 1797124672561
+      }
     ]
   }
 }
