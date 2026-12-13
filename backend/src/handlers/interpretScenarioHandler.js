@@ -280,7 +280,28 @@ async function handler(event, context) {
     });
   }
 
-  // ── 5. Check confidence and intent validity ───────────────────────────────
+  // ── 5. Handle terminal intents that need no calculation ──────────────────
+  if (interpretation.intent === 'out_of_scope') {
+    logInfo('interpretScenarioHandler', 'out_of_scope', requestId);
+    return response(200, {
+      intent: 'out_of_scope',
+      message:
+        'MarginWise puede simular costos, precios, promociones y márgenes. No calcula impuestos ni predice ventas futuras.',
+      fallbackAvailable: true
+    });
+  }
+
+  if (interpretation.intent === 'help') {
+    logInfo('interpretScenarioHandler', 'help', requestId);
+    return response(200, {
+      intent: 'help',
+      message:
+        'Podés preguntarme sobre descuentos, promociones 2x1, combos, precio objetivo y comparación de escenarios. Por ejemplo: \'¿Qué pasa si hago un 20% de descuento al café mediano?\'',
+      fallbackAvailable: true
+    });
+  }
+
+  // ── 6. Check confidence and intent validity ───────────────────────────────
   const intentAllowed = ALLOWED_INTENTS.includes(interpretation.intent);
   const confidenceSufficient = interpretation.confidence >= BEDROCK_CONFIDENCE_THRESHOLD;
   const needsClarification =
@@ -311,7 +332,7 @@ async function handler(event, context) {
     });
   }
 
-  // ── 6. Validate extracted parameters ─────────────────────────────────────
+  // ── 7. Validate extracted parameters ─────────────────────────────────────
   const { valid, errors: paramErrors } = validateExtractedParameters(
     interpretation.extractedParameters || {}
   );
@@ -325,7 +346,7 @@ async function handler(event, context) {
     });
   }
 
-  // ── 7. Run the margin calculation ─────────────────────────────────────────
+  // ── 8. Run the margin calculation ─────────────────────────────────────────
   const calcBody = buildCalculateMarginBody(interpretation);
   const calcEvent = {
     body: JSON.stringify(calcBody)
@@ -352,7 +373,7 @@ async function handler(event, context) {
 
   const result = JSON.parse(calcResponse.body);
 
-  // ── 8. Optionally add Bedrock explanation ─────────────────────────────────
+  // ── 9. Optionally add Bedrock explanation ─────────────────────────────────
   let explanation = null;
   try {
     explanation = await explainResult(bedrockClient, result, {
@@ -364,7 +385,7 @@ async function handler(event, context) {
     logWarn('interpretScenarioHandler', 'explain_result_failed', requestId, (err && err.code) || 'EXPLAIN_ERROR');
   }
 
-  // ── 9. Return full response ───────────────────────────────────────────────
+  // ── 10. Return full response ───────────────────────────────────────────────
   logInfo('interpretScenarioHandler', 'request_complete', requestId, {
     intent: interpretation.intent,
     hasExplanation: explanation !== null
