@@ -422,6 +422,42 @@
         "chatSessionId": "sess_840d568e-4a68-4967-9878-ac6e2b447a28",
         "timestamp": 1797128085337
       }
+    ],
+    "19.1 Test `classifyRentability()` in `rentabilityClassifier.js`": [
+      {
+        "executionId": "070f6c06-2876-44b5-9f8c-08472708ba58",
+        "chatSessionId": "sess_2d4e63c0-8279-49d1-905c-d41edf3f7304",
+        "timestamp": 1797128227654
+      },
+      {
+        "executionId": "070f6c06-2876-44b5-9f8c-08472708ba58",
+        "chatSessionId": "sess_2d4e63c0-8279-49d1-905c-d41edf3f7304",
+        "timestamp": 1797128264035
+      }
+    ],
+    "19.2 Test `formatCurrency()` and `formatPercent()` in `formatters.js`": [
+      {
+        "executionId": "746b552f-5061-4aa0-88a0-1e93b5e5d31b",
+        "chatSessionId": "sess_bc06e457-041c-4bdd-9587-26c050fc35cd",
+        "timestamp": 1797128361320
+      },
+      {
+        "executionId": "746b552f-5061-4aa0-88a0-1e93b5e5d31b",
+        "chatSessionId": "sess_bc06e457-041c-4bdd-9587-26c050fc35cd",
+        "timestamp": 1797128390618
+      }
+    ],
+    "19.3 Test `createResultContract()` in `formatters.js`": [
+      {
+        "executionId": "34c64422-59c1-42ca-aac5-7e65bd9bf78a",
+        "chatSessionId": "sess_7c388a5e-071d-4acf-a46a-771b0d056d1c",
+        "timestamp": 1797128417769
+      },
+      {
+        "executionId": "34c64422-59c1-42ca-aac5-7e65bd9bf78a",
+        "chatSessionId": "sess_7c388a5e-071d-4acf-a46a-771b0d056d1c",
+        "timestamp": 1797128446023
+      }
     ]
   }
 }

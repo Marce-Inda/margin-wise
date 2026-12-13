@@ -463,7 +463,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 19. Backend Unit Tests — rentabilityClassifier.js and formatters.js
 
-- [ ] 19.1 Test `classifyRentability()` in `rentabilityClassifier.js`
+- [x] 19.1 Test `classifyRentability()` in `rentabilityClassifier.js`
   - Write tests in `backend/tests/unit/rentabilityClassifier.test.js`
   - Test boundary at 40%: exactly 40% → "profitable"
   - Test boundary at 20%: exactly 20% → "profitable_reduced_margin"
@@ -471,13 +471,13 @@ The implementation follows the design and requirements documents, with a focus o
   - Test: custom thresholds (e.g., safe=50, caution=25) change classification correctly
   - _Requirements: RF-08, Req-9 AC-1, Req-9 AC-4_
 
-- [ ] 19.2 Test `formatCurrency()` and `formatPercent()` in `formatters.js`
+- [x] 19.2 Test `formatCurrency()` and `formatPercent()` in `formatters.js`
   - Write tests in `backend/tests/unit/formatters.test.js`
   - Test `formatCurrency()`: various ARS amounts, correct decimal/thousands separators
   - Test `formatPercent()`: 1 → "1.0%", 46.789 → "46.8%", etc.
   - _Requirements: RF-03, Req-3 AC-5_
 
-- [ ] 19.3 Test `createResultContract()` in `formatters.js`
+- [x] 19.3 Test `createResultContract()` in `formatters.js`
   - Add tests to `backend/tests/unit/formatters.test.js`
   - Test: required fields present (base, scenario, delta, classification, formulaVersion, timestamp, thresholdsUsed)
   - Test: formulaVersion is a string, timestamp is ISO format

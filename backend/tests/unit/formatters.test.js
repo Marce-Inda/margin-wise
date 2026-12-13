@@ -607,6 +607,56 @@ describe('formatters.js - Output Formatting', () => {
         expect(validation.valid).toBe(true);
       }
     });
+
+    // RNF-02 / Req-3 AC-5: traceability fields
+    it('should include all required top-level fields for traceability', () => {
+      const result = createResultContract(
+        baseData,
+        scenarioData,
+        deltaData,
+        'profitable_reduced_margin',
+        thresholds
+      );
+
+      expect(result).toHaveProperty('base');
+      expect(result).toHaveProperty('scenario');
+      expect(result).toHaveProperty('delta');
+      expect(result).toHaveProperty('classification');
+      expect(result).toHaveProperty('formulaVersion');
+      expect(result).toHaveProperty('timestamp');
+      expect(result).toHaveProperty('thresholdsUsed');
+    });
+
+    it('should return formulaVersion as a string and timestamp in ISO 8601 format', () => {
+      const result = createResultContract(
+        baseData,
+        scenarioData,
+        deltaData,
+        'profitable',
+        thresholds
+      );
+
+      expect(typeof result.formulaVersion).toBe('string');
+      // ISO 8601 date strings are parseable and produce a valid Date
+      const parsed = new Date(result.timestamp);
+      expect(parsed.toISOString()).toBe(result.timestamp);
+    });
+
+    it('should set thresholdsUsed to exactly the thresholds passed in', () => {
+      const customThresholds = { safe: 55, caution: 25 };
+
+      const result = createResultContract(
+        baseData,
+        scenarioData,
+        deltaData,
+        'profitable_reduced_margin',
+        customThresholds
+      );
+
+      expect(result.thresholdsUsed).toEqual(customThresholds);
+      expect(result.thresholdsUsed.safe).toBe(55);
+      expect(result.thresholdsUsed.caution).toBe(25);
+    });
   });
 
   describe('Integration - Full formatting workflow', () => {
