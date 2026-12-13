@@ -1,8 +1,8 @@
 # MarginWise — Hallazgos UX (issue 5)
 
-**Fecha:** 2025-07-14  
+**Fecha:** 2026-12-13  
 **Alcance:** Revisión estática del código. Sin pruebas con usuarios reales.  
-**Línea base:** Issues 1–4 ya resueltos (motor de cálculo, contraste, accesibilidad, reportes de test).  
+**Línea base:** versión del repositorio con los issues 1 a 4 cerrados.  
 **Nota:** El error de cantidad en el 2×1 está siendo corregido por otra persona; este documento no lo toca.
 
 ---
@@ -159,19 +159,15 @@ Estas mejoras son válidas pero no urgentes para el MVP:
 | Punto | Estado |
 |---|---|
 | Frase "de cada $100" | ✅ Implementada |
-| Campo de cantidad en todos los escenarios | ✅ Implementado |
+| Campo de cantidad en todos los escenarios | ⚠ Campo presente. Falla en 2×1 (corrección pendiente); combo y margen objetivo sin probar |
 | Detalle del 2×1 (ingreso, costo, ganancia, margen por operación) | ✅ Implementado |
 | Aviso explicativo del 2×1 | ✅ Implementado |
 | Separación entre ganancia por unidad / por promoción / totales | ✅ Separada en secciones distintas con rótulos propios |
 | Contraste de texto | ✅ Corregido (issues 1–4) |
 | Etiquetas sin dependencia exclusiva del color | ✅ Icono + texto + forma |
 | Navegación por teclado | ✅ Estructura correcta en código |
-| Modo manual | ✅ Funciona con y sin backend |
+| Modo manual | ⚠ Implementado en el código, falta probarlo |
 | Diseño responsivo | ✅ Mobile-first, 44px mínimo, tabla con scroll |
 | Colores del badge de clasificación | ✅ Corregido (mejora 1 aplicada) |
 | Fallback `:focus-visible` antiguo | ⚠ Nunca se activa (mejora 3 pendiente) |
 | Comprensión real del usuario sobre los tres conceptos numéricos | ⏳ Requiere prueba manual |
-
----
-
-*Revisión estática sin pruebas con usuarios. Para producción, complementar con una sesión de prueba en dispositivo real y un lector de pantalla (NVDA/Firefox o VoiceOver/Safari).*
