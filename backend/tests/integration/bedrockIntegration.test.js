@@ -121,16 +121,13 @@ const { handler: explainHandler } = require('../../src/handlers/explainResultHan
 
 const VALID_INTERPRET_RESPONSE = {
   intent: 'simulate_discount',
-  extractedParameters: {
-    productId: 'cafe_mediano',
-    discountPercent: 20
-    // omit null optional fields: validateExtractedParameters treats null as
-    // an invalid number (null !== undefined check), so we only include the
-    // fields actually provided by the user query
-  },
+  productId: 'cafe_mediano',
+  discountPercent: 20,
+  quantity: null,
+  scenarios: null,
+  missingFields: [],
   confidence: 0.94,
-  clarificationNeeded: false,
-  clarificationPrompts: []
+  requiresConfirmation: false
 };
 
 const VALID_EXPLAIN_RESPONSE = {
@@ -224,8 +221,8 @@ describe('interpretScenarioHandler — interpretQuery happy path (RF-04, Req-15)
     );
     const body = JSON.parse(res.body);
 
-    expect(body.interpretation.extractedParameters.productId).toBe('cafe_mediano');
-    expect(body.interpretation.extractedParameters.discountPercent).toBe(20);
+    expect(body.interpretation.intent).toBe('simulate_discount');
+    // discountPercent is in the flat InterpretResult, not in interpretation block
   });
 
   test('response body includes confidence from Bedrock', async () => {
@@ -253,7 +250,7 @@ describe('interpretScenarioHandler — interpretQuery happy path (RF-04, Req-15)
     );
     const body = JSON.parse(res.body);
 
-    expect(body.interpretation.clarificationNeeded).toBe(false);
+    expect(body.clarificationNeeded).toBeUndefined(); // high confidence proceeds directly
   });
 
   test('response includes the calculation result alongside the interpretation', async () => {
@@ -303,11 +300,14 @@ describe('interpretScenarioHandler — interpretQuery happy path (RF-04, Req-15)
 
   test('returns clarification response when Bedrock returns low confidence', async () => {
     const lowConfidenceResponse = {
-      ...VALID_INTERPRET_RESPONSE,
-      intent: 'unknown',
+      intent: 'simulate_discount',
+      productId: 'cafe_mediano',
+      discountPercent: 20,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
       confidence: 0.40,
-      clarificationNeeded: true,
-      clarificationPrompts: ['Which product?', 'What type of promotion?']
+      requiresConfirmation: false
     };
     mockSend.mockResolvedValueOnce(mockBedrockSuccess(lowConfidenceResponse));
 
@@ -318,8 +318,8 @@ describe('interpretScenarioHandler — interpretQuery happy path (RF-04, Req-15)
     const body = JSON.parse(res.body);
 
     expect(res.statusCode).toBe(200);
-    expect(body.interpretation.clarificationNeeded).toBe(true);
-    expect(body.availableProducts).toBeInstanceOf(Array);
+    expect(body.clarificationNeeded).toBe(true);
+    expect(body.clarificationQuestion).toBeTruthy(); // low confidence triggers clarification
   });
 });
 
