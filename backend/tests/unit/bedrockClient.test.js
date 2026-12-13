@@ -50,38 +50,68 @@ describe('bedrockClient', () => {
   });
 
   // ============================================================================
-  // validateInterpretQueryResponse Tests
+  // validateInterpretQueryResponse Tests (v2 flat schema)
   // ============================================================================
 
   describe('validateInterpretQueryResponse', () => {
-    it('should accept valid interpret query response with all fields', () => {
+    it('should accept a valid v2 response with all required fields', () => {
       const response = {
         intent: 'simulate_discount',
-        extractedParameters: {
-          productId: 'cafe_mediano',
-          discountPercent: 20,
-          promotionType: 'percentage_discount'
-        },
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.95,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       const result = validateInterpretQueryResponse(response);
       expect(result).toEqual(response);
     });
 
-    it('should accept response with null optional parameters', () => {
+    it('should accept response with null optional fields', () => {
       const response = {
-        intent: 'unknown',
-        extractedParameters: {
-          productId: null,
-          discountPercent: null,
-          promotionType: null
-        },
-        confidence: 0.3,
-        clarificationNeeded: true,
-        clarificationPrompts: ['Which product?']
+        intent: 'simulate_two_for_one',
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: ['productId'],
+        confidence: 0.65,
+        requiresConfirmation: false
+      };
+
+      const result = validateInterpretQueryResponse(response);
+      expect(result).toEqual(response);
+    });
+
+    it('should accept response with non-null quantity', () => {
+      const response = {
+        intent: 'calculate_volume',
+        productId: 'cortado',
+        discountPercent: null,
+        quantity: 10,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.91,
+        requiresConfirmation: false
+      };
+
+      const result = validateInterpretQueryResponse(response);
+      expect(result).toEqual(response);
+    });
+
+    it('should accept response with scenarios array', () => {
+      const response = {
+        intent: 'compare_scenarios',
+        productId: 'cafe_mediano',
+        discountPercent: null,
+        quantity: null,
+        scenarios: [{ discountPercent: 10 }, { discountPercent: 20 }],
+        missingFields: [],
+        confidence: 0.94,
+        requiresConfirmation: false
       };
 
       const result = validateInterpretQueryResponse(response);
@@ -91,10 +121,13 @@ describe('bedrockClient', () => {
     it('should reject invalid intent', () => {
       const response = {
         intent: 'invalid_intent',
-        extractedParameters: {},
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.9,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       expect(() => validateInterpretQueryResponse(response)).toThrow('intent must be one of');
@@ -103,60 +136,184 @@ describe('bedrockClient', () => {
     it('should reject confidence outside 0-1 range', () => {
       const response = {
         intent: 'simulate_discount',
-        extractedParameters: {},
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 1.5,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       expect(() => validateInterpretQueryResponse(response)).toThrow('confidence must be a number between 0 and 1');
     });
 
-    it('should reject non-boolean clarificationNeeded', () => {
+    it('should reject non-boolean requiresConfirmation', () => {
       const response = {
         intent: 'simulate_discount',
-        extractedParameters: {},
-        confidence: 0.9,
-        clarificationNeeded: 'true',
-        clarificationPrompts: []
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.85,
+        requiresConfirmation: 'true'
       };
 
-      expect(() => validateInterpretQueryResponse(response)).toThrow('clarificationNeeded must be a boolean');
+      expect(() => validateInterpretQueryResponse(response)).toThrow('requiresConfirmation must be a boolean');
     });
 
-    it('should reject discountPercent outside 0-100 range', () => {
+    it('should reject missing missingFields', () => {
       const response = {
         intent: 'simulate_discount',
-        extractedParameters: { discountPercent: 150 },
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
         confidence: 0.9,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
+        // missingFields absent
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('missingFields must be an array');
+    });
+
+    it('should reject missingFields that is not an array', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: 'productId',
+        confidence: 0.9,
+        requiresConfirmation: false
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('missingFields must be an array');
+    });
+
+    it('should reject missingFields containing non-string items', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [42],
+        confidence: 0.9,
+        requiresConfirmation: false
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('missingFields must contain only strings');
+    });
+
+    it('should reject discountPercent outside 0-100', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: 'cafe_mediano',
+        discountPercent: 150,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.9,
+        requiresConfirmation: false
       };
 
       expect(() => validateInterpretQueryResponse(response)).toThrow('discountPercent must be a number between 0 and 100');
     });
 
-    it('should reject invalid promotionType', () => {
+    it('should reject non-integer quantity', () => {
       const response = {
-        intent: 'simulate_promotion',
-        extractedParameters: { promotionType: 'invalid_promo' },
+        intent: 'calculate_volume',
+        productId: 'cortado',
+        discountPercent: null,
+        quantity: 1.5,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.9,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
-      expect(() => validateInterpretQueryResponse(response)).toThrow('promotionType must be one of');
+      expect(() => validateInterpretQueryResponse(response)).toThrow('quantity must be a positive integer or null');
     });
 
-    it('should reject missing extractedParameters', () => {
+    it('should reject quantity of zero', () => {
       const response = {
-        intent: 'simulate_discount',
+        intent: 'calculate_volume',
+        productId: 'cortado',
+        discountPercent: null,
+        quantity: 0,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.9,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
-      expect(() => validateInterpretQueryResponse(response)).toThrow('extractedParameters must be an object');
+      expect(() => validateInterpretQueryResponse(response)).toThrow('quantity must be a positive integer or null');
+    });
+
+    it('should reject scenarios that is not an array', () => {
+      const response = {
+        intent: 'compare_scenarios',
+        productId: 'cafe_mediano',
+        discountPercent: null,
+        quantity: null,
+        scenarios: { discountPercent: 10 },
+        missingFields: [],
+        confidence: 0.9,
+        requiresConfirmation: false
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('scenarios must be an array or null');
+    });
+
+    it('should reject unexpected top-level properties', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.95,
+        requiresConfirmation: false,
+        unexpectedField: 'should not be here'
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('unexpected top-level properties');
+    });
+
+    it('should reject the old extractedParameters key as an unexpected property', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.95,
+        requiresConfirmation: false,
+        extractedParameters: { promotionType: 'percentage_discount' }
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('unexpected top-level properties');
+    });
+
+    it('should reject the old clarificationNeeded key as an unexpected property', () => {
+      const response = {
+        intent: 'simulate_discount',
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.9,
+        requiresConfirmation: false,
+        clarificationNeeded: false
+      };
+
+      expect(() => validateInterpretQueryResponse(response)).toThrow('unexpected top-level properties');
     });
   });
 
@@ -365,14 +522,13 @@ describe('bedrockClient', () => {
     it('should successfully interpret a discount query', async () => {
       const responseData = {
         intent: 'simulate_discount',
-        extractedParameters: {
-          productId: 'cafe_mediano',
-          discountPercent: 20,
-          promotionType: 'percentage_discount'
-        },
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.95,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -388,19 +544,22 @@ describe('bedrockClient', () => {
       });
 
       expect(result.intent).toBe('simulate_discount');
-      expect(result.extractedParameters.productId).toBe('cafe_mediano');
-      expect(result.extractedParameters.discountPercent).toBe(20);
+      expect(result.productId).toBe('cafe_mediano');
+      expect(result.discountPercent).toBe(20);
       expect(result.confidence).toBe(0.95);
-      expect(result.clarificationNeeded).toBe(false);
+      expect(result.requiresConfirmation).toBe(false);
     });
 
-    it('should handle ambiguous query with clarification prompts', async () => {
+    it('should handle ambiguous query with missingFields', async () => {
       const responseData = {
-        intent: 'unknown',
-        extractedParameters: {},
-        confidence: 0.3,
-        clarificationNeeded: true,
-        clarificationPrompts: ['Which product?', 'What type of promotion?']
+        intent: 'simulate_discount',
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: ['productId', 'discountPercent'],
+        confidence: 0.25,
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -415,9 +574,9 @@ describe('bedrockClient', () => {
         config: mockConfig
       });
 
-      expect(result.intent).toBe('unknown');
-      expect(result.clarificationNeeded).toBe(true);
-      expect(result.clarificationPrompts).toHaveLength(2);
+      expect(result.intent).toBe('simulate_discount');
+      expect(result.missingFields).toHaveLength(2);
+      expect(result.requiresConfirmation).toBe(false);
     });
 
     it('should throw error for empty query', async () => {
@@ -441,10 +600,13 @@ describe('bedrockClient', () => {
     it('should include context in messages when provided', async () => {
       const responseData = {
         intent: 'simulate_discount',
-        extractedParameters: { productId: 'cafe_mediano', discountPercent: 20 },
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.9,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -463,14 +625,17 @@ describe('bedrockClient', () => {
       expect(mockClient.send).toHaveBeenCalled();
     });
 
-    it('should validate response schema', async () => {
+    it('should validate response schema and reject invalid confidence', async () => {
       // Response with invalid confidence
       const responseData = {
         intent: 'simulate_discount',
-        extractedParameters: {},
+        productId: null,
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 1.5,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -490,14 +655,14 @@ describe('bedrockClient', () => {
 
     it('should interpret 2x1 promotion', async () => {
       const responseData = {
-        intent: 'simulate_promotion',
-        extractedParameters: {
-          productId: 'cafe_mediano',
-          promotionType: '2x1'
-        },
+        intent: 'simulate_two_for_one',
+        productId: 'cafe_mediano',
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.92,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -512,19 +677,19 @@ describe('bedrockClient', () => {
         config: mockConfig
       });
 
-      expect(result.extractedParameters.promotionType).toBe('2x1');
+      expect(result.intent).toBe('simulate_two_for_one');
     });
 
-    it('should interpret target margin query', async () => {
+    it('should interpret target price query', async () => {
       const responseData = {
-        intent: 'simulate_target_margin',
-        extractedParameters: {
-          productId: 'cafe_mediano',
-          targetMarginPercent: 50
-        },
-        confidence: 0.88,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        intent: 'calculate_target_price',
+        productId: 'cafe_mediano',
+        discountPercent: null,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
+        confidence: 0.93,
+        requiresConfirmation: false
       };
 
       mockClient.send.mockResolvedValueOnce({
@@ -539,8 +704,7 @@ describe('bedrockClient', () => {
         config: mockConfig
       });
 
-      expect(result.intent).toBe('simulate_target_margin');
-      expect(result.extractedParameters.targetMarginPercent).toBe(50);
+      expect(result.intent).toBe('calculate_target_price');
     });
   });
 
@@ -721,14 +885,13 @@ describe('bedrockClient', () => {
       // First, interpret the query
       const interpretData = {
         intent: 'simulate_discount',
-        extractedParameters: {
-          productId: 'cafe_mediano',
-          discountPercent: 20,
-          promotionType: 'percentage_discount'
-        },
+        productId: 'cafe_mediano',
+        discountPercent: 20,
+        quantity: null,
+        scenarios: null,
+        missingFields: [],
         confidence: 0.95,
-        clarificationNeeded: false,
-        clarificationPrompts: []
+        requiresConfirmation: false
       };
 
       // Then, explain the result
@@ -778,18 +941,21 @@ describe('bedrockClient', () => {
 
     it('should handle multiple queries with different intents', async () => {
       const queries = [
-        { intent: 'simulate_discount', params: { discountPercent: 20 } },
-        { intent: 'simulate_promotion', params: { promotionType: '2x1' } },
-        { intent: 'simulate_target_margin', params: { targetMarginPercent: 50 } }
+        { intent: 'simulate_discount', extra: { discountPercent: 20 } },
+        { intent: 'simulate_two_for_one', extra: { discountPercent: null } },
+        { intent: 'calculate_target_price', extra: { discountPercent: null } }
       ];
 
       queries.forEach(q => {
         const data = {
           intent: q.intent,
-          extractedParameters: { productId: 'cafe_mediano', ...q.params },
+          productId: 'cafe_mediano',
+          discountPercent: q.extra.discountPercent,
+          quantity: null,
+          scenarios: null,
+          missingFields: [],
           confidence: 0.9,
-          clarificationNeeded: false,
-          clarificationPrompts: []
+          requiresConfirmation: false
         };
 
         mockClient.send.mockResolvedValueOnce({

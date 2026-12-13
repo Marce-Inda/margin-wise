@@ -260,77 +260,97 @@ async function callBedrock(client, modelId, systemPrompt, userMessage, requestId
 }
 
 /**
- * Validate interpret query response schema
+ * Expected top-level keys for the InterpretResult schema (v2).
+ * Any key not in this set will cause schema validation to fail.
+ * Requirements: 1.2, 1.4
+ */
+const EXPECTED_INTERPRET_KEYS = [
+  'intent',
+  'productId',
+  'discountPercent',
+  'quantity',
+  'scenarios',
+  'missingFields',
+  'confidence',
+  'requiresConfirmation'
+];
+
+/**
+ * Validate interpret query response schema (flat v2 schema).
+ *
+ * Breaking change from v1: the old nested `extractedParameters` structure
+ * and the `clarificationNeeded`/`clarificationPrompts` fields have been
+ * removed. All parameters are now top-level fields.
+ *
+ * Required fields: intent, productId, discountPercent, quantity, scenarios,
+ *                  missingFields, confidence, requiresConfirmation
+ * Unexpected top-level keys cause rejection (Requirements: 1.4).
+ *
  * @param {object} response - Response object to validate
  * @returns {object} Validated response (throws if invalid)
  */
 function validateInterpretQueryResponse(response) {
   const errors = [];
 
-  // Validate intent
+  // Reject unexpected top-level properties (Requirements: 1.4)
+  const responseKeys = Object.keys(response);
+  const unexpectedKeys = responseKeys.filter(k => !EXPECTED_INTERPRET_KEYS.includes(k));
+  if (unexpectedKeys.length > 0) {
+    errors.push(`unexpected top-level properties: ${unexpectedKeys.join(', ')}`);
+  }
+
+  // Validate intent (Requirements: 1.3)
   if (!response.intent || !ALLOWED_INTENTS.includes(response.intent)) {
     errors.push(`intent must be one of: ${ALLOWED_INTENTS.join(', ')}`);
   }
 
-  // Validate confidence score (0-1)
+  // Validate confidence score 0–1 (Requirements: 1.2)
   if (typeof response.confidence !== 'number' || response.confidence < 0 || response.confidence > 1) {
     errors.push('confidence must be a number between 0 and 1');
   }
 
-  // Validate clarificationNeeded is boolean
-  if (typeof response.clarificationNeeded !== 'boolean') {
-    errors.push('clarificationNeeded must be a boolean');
+  // Validate requiresConfirmation is boolean (Requirements: 1.2)
+  if (typeof response.requiresConfirmation !== 'boolean') {
+    errors.push('requiresConfirmation must be a boolean');
   }
 
-  // Validate clarificationPrompts is array if clarificationNeeded is true
-  if (response.clarificationNeeded && !Array.isArray(response.clarificationPrompts)) {
-    errors.push('clarificationPrompts must be an array when clarificationNeeded is true');
-  }
-
-  // Validate extractedParameters object
-  if (typeof response.extractedParameters !== 'object' || response.extractedParameters === null) {
-    errors.push('extractedParameters must be an object');
+  // Validate missingFields is an array of strings (Requirements: 1.2)
+  if (!Array.isArray(response.missingFields)) {
+    errors.push('missingFields must be an array');
   } else {
-    const params = response.extractedParameters;
-
-    // Validate productId if present (can be null or string)
-    if (params.productId !== undefined && params.productId !== null && typeof params.productId !== 'string') {
-      errors.push('productId must be a string or null');
+    const nonStringItems = response.missingFields.filter(item => typeof item !== 'string');
+    if (nonStringItems.length > 0) {
+      errors.push('missingFields must contain only strings');
     }
+  }
 
-    // Validate discount percent if present
-    if (params.discountPercent !== undefined && params.discountPercent !== null) {
-      if (typeof params.discountPercent !== 'number' || params.discountPercent < 0 || params.discountPercent > 100) {
-        errors.push('discountPercent must be a number between 0 and 100');
-      }
+  // Validate productId: string or null (Requirements: 1.2)
+  if (response.productId !== null && response.productId !== undefined && typeof response.productId !== 'string') {
+    errors.push('productId must be a string or null');
+  }
+
+  // Validate discountPercent: number 0–100 or null (Requirements: 1.2)
+  if (response.discountPercent !== null && response.discountPercent !== undefined) {
+    if (typeof response.discountPercent !== 'number' || response.discountPercent < 0 || response.discountPercent > 100) {
+      errors.push('discountPercent must be a number between 0 and 100, or null');
     }
+  }
 
-    // Validate discount fixed if present
-    if (params.discountFixed !== undefined && params.discountFixed !== null) {
-      if (typeof params.discountFixed !== 'number' || params.discountFixed < 0) {
-        errors.push('discountFixed must be a non-negative number');
-      }
+  // Validate quantity: positive integer or null (Requirements: 1.2)
+  if (response.quantity !== null && response.quantity !== undefined) {
+    if (
+      typeof response.quantity !== 'number' ||
+      !Number.isInteger(response.quantity) ||
+      response.quantity < 1
+    ) {
+      errors.push('quantity must be a positive integer or null');
     }
+  }
 
-    // Validate commission percent if present
-    if (params.commissionPercent !== undefined && params.commissionPercent !== null) {
-      if (typeof params.commissionPercent !== 'number' || params.commissionPercent < 0 || params.commissionPercent > 100) {
-        errors.push('commissionPercent must be a number between 0 and 100');
-      }
-    }
-
-    // Validate target margin percent if present
-    if (params.targetMarginPercent !== undefined && params.targetMarginPercent !== null) {
-      if (typeof params.targetMarginPercent !== 'number' || params.targetMarginPercent < 0 || params.targetMarginPercent > 100) {
-        errors.push('targetMarginPercent must be a number between 0 and 100');
-      }
-    }
-
-    // Validate promotion type if present
-    if (params.promotionType !== undefined && params.promotionType !== null) {
-      if (!ALLOWED_PROMOTION_TYPES.includes(params.promotionType)) {
-        errors.push(`promotionType must be one of: ${ALLOWED_PROMOTION_TYPES.filter(t => t).join(', ')}, or null`);
-      }
+  // Validate scenarios: array or null (Requirements: 1.2)
+  if (response.scenarios !== null && response.scenarios !== undefined) {
+    if (!Array.isArray(response.scenarios)) {
+      errors.push('scenarios must be an array or null');
     }
   }
 
@@ -613,6 +633,7 @@ module.exports = {
   validateExplainResultResponse,
   parseJSONResponse,
   logPerformanceMetric,
+  EXPECTED_INTERPRET_KEYS,
 
   // Re-exported from ./prompts.js for callers that import from bedrockClient
   ALLOWED_INTENTS,
