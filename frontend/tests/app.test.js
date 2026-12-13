@@ -95,6 +95,9 @@ function makeMockUi(overrides = {}) {
     focusResults: jest.fn(),
     setLoading: jest.fn(),
     showResultError: jest.fn(),
+    renderClarificationQuestion: jest.fn(),
+    renderConfirmationRequest: jest.fn(),
+    showLocalFallbackNotice: jest.fn(),
     ...overrides,
   };
 }
@@ -276,7 +279,7 @@ describe('MarginWiseApp.handleScenarioQuery()', () => {
     );
   });
 
-  test('calls interpretScenario with the query and productId context', async () => {
+  test('calls interpretScenario with the query and conversation context', async () => {
     const app = buildApp();
     await app.loadProducts();
     app.handleProductSelect('cafe_mediano');
@@ -285,7 +288,7 @@ describe('MarginWiseApp.handleScenarioQuery()', () => {
 
     expect(app._mockApi.interpretScenario).toHaveBeenCalledWith(
       'descuento del 20%',
-      { productId: 'cafe_mediano' }
+      { context: '', previousScenario: null }
     );
   });
 
@@ -345,11 +348,12 @@ describe('MarginWiseApp.handleScenarioQuery()', () => {
     expect(app._mockUi.renderResults).toHaveBeenCalled();
   });
 
-  test('shows clarification panel when Bedrock needs more info', async () => {
+  test('shows clarification question when Bedrock needs more info', async () => {
     const app = buildApp({
       interpretScenario: jest.fn().mockResolvedValue({
         intent: null,
         clarificationNeeded: true,
+        clarificationQuestion: '¿Qué porcentaje?',
         clarificationMessage: '¿Qué porcentaje?',
         clarificationPrompts: ['¿10%?', '¿20%?'],
       }),
@@ -359,8 +363,8 @@ describe('MarginWiseApp.handleScenarioQuery()', () => {
 
     await app.handleScenarioQuery('hacé algo con el café');
 
-    const panel = document.getElementById('clarification-panel');
-    expect(panel.hidden).toBe(false);
+    // The new flow delegates rendering to ui.renderClarificationQuestion
+    expect(app._mockUi.renderClarificationQuestion).toHaveBeenCalledWith('¿Qué porcentaje?');
     expect(app._mockUi.renderResults).not.toHaveBeenCalled();
   });
 });

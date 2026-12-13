@@ -667,3 +667,129 @@ describe('focusResults()', () => {
     expect(() => ui.focusResults()).not.toThrow();
   });
 });
+
+// ---------------------------------------------------------------------------
+// renderClarificationQuestion — Req-2.2
+// ---------------------------------------------------------------------------
+
+describe('renderClarificationQuestion()', () => {
+  test('creates form #form-clarification-answer in the DOM', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const form = document.getElementById('form-clarification-answer');
+    expect(form).not.toBeNull();
+  });
+
+  test('creates input #input-clarification-answer in the DOM', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const input = document.getElementById('input-clarification-answer');
+    expect(input).not.toBeNull();
+  });
+
+  test('form contains a submit button', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const form = document.getElementById('form-clarification-answer');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    expect(submitBtn).not.toBeNull();
+  });
+
+  test('wrapper panel has aria-live="polite"', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const panel = document.querySelector('[aria-live="polite"].clarification-panel, .clarification-panel[aria-live="polite"]');
+    // The wrapper div has aria-live="polite"
+    const liveEl = document.querySelector('.clarification-panel');
+    expect(liveEl).not.toBeNull();
+    expect(liveEl.getAttribute('aria-live')).toBe('polite');
+  });
+
+  test('question text appears in the rendered HTML', () => {
+    const question = '¿Cuál es el descuento que querés aplicar?';
+    ui.renderClarificationQuestion(question);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.textContent).toContain(question);
+  });
+
+  test('makes the results section visible', () => {
+    ui.renderClarificationQuestion('¿Alguna pregunta?');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renderConfirmationRequest — Req-2.3
+// ---------------------------------------------------------------------------
+
+describe('renderConfirmationRequest()', () => {
+  const SAMPLE_PARAMS = {
+    productId: 'cafe_mediano',
+    discountPercent: 20,
+    intent: 'simulate_discount',
+    quantity: null, // null — must NOT be rendered
+  };
+
+  test('creates #btn-confirm-parameters in the DOM', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const btn = document.getElementById('btn-confirm-parameters');
+    expect(btn).not.toBeNull();
+  });
+
+  test('creates #btn-cancel-confirmation in the DOM', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const btn = document.getElementById('btn-cancel-confirmation');
+    expect(btn).not.toBeNull();
+  });
+
+  test('non-null parameters are rendered as dt/dd pairs', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const dtElements = document.querySelectorAll('.confirmation-parameters dt');
+    expect(dtElements.length).toBeGreaterThan(0);
+  });
+
+  test('null parameter values are NOT rendered', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    // "quantity" is null — its label "Cantidad" should not appear
+    const dl = document.querySelector('.confirmation-parameters');
+    expect(dl.textContent).not.toContain('Cantidad');
+  });
+
+  test('wrapper panel has aria-live="polite"', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const panel = document.querySelector('.confirmation-panel');
+    expect(panel).not.toBeNull();
+    expect(panel.getAttribute('aria-live')).toBe('polite');
+  });
+
+  test('makes the results section visible', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+
+  test('custom question text appears in the rendered HTML', () => {
+    const question = '¿Confirmás estos parámetros?';
+    ui.renderConfirmationRequest(SAMPLE_PARAMS, question);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.textContent).toContain(question);
+  });
+
+  test('productId parameter value appears as a <dd>', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const dds = Array.from(document.querySelectorAll('.confirmation-parameters dd'));
+    const values = dds.map((dd) => dd.textContent);
+    expect(values).toContain('cafe_mediano');
+  });
+});

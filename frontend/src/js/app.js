@@ -29,6 +29,15 @@ class MarginWiseApp {
     this.mode = null;
     this.activeClient = null;
 
+    // Conversation context: last executed scenario parameters, used to resolve
+    // relative follow-up queries (e.g. "¿Y si en vez de 20 % hago 15 %?").
+    // Requirement: 2.5
+    this._previousScenario = null;
+
+    // Pending clarification state: holds the original query while waiting for
+    // the user to answer a clarification question.
+    this._pendingClarificationQuery = null;
+
     // Always instantiate ManualClient so the 503 fallback is available in AWS mode too
     this.manualClient = new ManualClient();
 
@@ -196,6 +205,28 @@ class MarginWiseApp {
       });
     }
 
+    // ── Clarification answer form ───────────────────────────────────────────
+    // Rendered dynamically by ui.renderClarificationQuestion(); delegated here
+    // so the listener is active even before the element exists in the DOM.
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'form-clarification-answer') {
+        e.preventDefault();
+        const answer = (e.target.querySelector('#input-clarification-answer')?.value || '').trim();
+        this._handleClarificationSubmit(answer);
+      }
+    });
+
+    // ── Confirmation confirm / cancel buttons ───────────────────────────────
+    // Also rendered dynamically; use event delegation.
+    document.addEventListener('click', (e) => {
+      if (e.target.id === 'btn-confirm-parameters') {
+        this._handleConfirmationConfirm();
+      }
+      if (e.target.id === 'btn-cancel-confirmation') {
+        this._handleConfirmationCancel();
+      }
+    });
+
     // ── Manual fallback form ────────────────────────────────────────────────
     const formManual = document.getElementById('form-manual');
     if (formManual) {
@@ -269,10 +300,18 @@ class MarginWiseApp {
    * Process a natural language query.
    * Calls interpretScenario (Bedrock); on 503 falls back to the manual form.
    *
+   * Handles three response shapes:
+   *   1. Normal result  → present immediately
+   *   2. clarificationNeeded: true → show question, re-submit with answer (Req 2.2)
+   *   3. requiresConfirmation: true → show parameters, await confirm/cancel (Req 2.3)
+   *
    * @param {string} query - Free text from the user
-   * Requirements: RF-04
+   * @param {Object} [opts={}]
+   * @param {boolean} [opts.isClarificationAnswer=false] - True when the query is an
+   *   answer to a clarification question (appended to the original query).
+   * Requirements: RF-04, 2.2, 2.3, 2.5
    */
-  async handleScenarioQuery(query) {
+  async handleScenarioQuery(query, { isClarificationAnswer = false } = {}) {
     if (!this._assertProductSelected()) return;
 
     // Validate query input
@@ -288,19 +327,52 @@ class MarginWiseApp {
       // interpretScenario calls POST /api/scenario/interpret (Bedrock)
       // Always uses apiClient directly — Bedrock path, no local fallback available.
       const interpretation = await this.apiClient.interpretScenario(query, {
-        productId: this.currentProductId,
+        context: isClarificationAnswer ? (this._pendingClarificationQuery || '') : '',
+        previousScenario: this._previousScenario,
       });
-      // If Bedrock asks for clarification, surface the question instead of
-      // proceeding with a low-confidence interpretation.
-      if (interpretation.clarificationNeeded) {
-        this._showClarification(interpretation);
+
+      // ── Requires confirmation (confidence [0.80, 0.90)) ─────────────────
+      // Requirement: 2.2 / 2.3
+      if (interpretation.requiresConfirmation) {
         this._setLoading(false);
+        this._pendingConfirmationInterpretation = interpretation;
+        this.ui.renderConfirmationRequest(
+          interpretation.parameters,
+          interpretation.confirmationQuestion || '¿Estos son los parámetros correctos?'
+        );
+        this._announce(
+          'Confirmá los parámetros antes de continuar.',
+          'polite'
+        );
         return;
       }
 
+      // ── Needs clarification (missingFields non-empty or low confidence) ──
+      // Requirement: 2.2
+      if (interpretation.clarificationNeeded) {
+        this._setLoading(false);
+        // Store the original query so we can send it as context on the follow-up
+        this._pendingClarificationQuery = query;
+        this.ui.renderClarificationQuestion(
+          interpretation.clarificationQuestion ||
+          interpretation.clarificationMessage ||
+          'Necesito un poco más de información para entender tu pregunta.'
+        );
+        this._announce(
+          'Se necesita información adicional. Revisá la pregunta de aclaración.',
+          'polite'
+        );
+        return;
+      }
+
+      // ── Standard result path ─────────────────────────────────────────────
+      // Clear clarification state now that we have a clean interpretation
+      this._pendingClarificationQuery = null;
+      this._pendingConfirmationInterpretation = null;
+
       // Execute the interpreted scenario deterministically
       const result = await this._executeIntent(interpretation);
-      await this._presentResult(result);
+      await this._presentResult(result, interpretation);
 
     } catch (err) {
       this._setLoading(false);
@@ -545,12 +617,23 @@ class MarginWiseApp {
   /**
    * Render a Result_Contract and optionally request a Bedrock explanation.
    * Always shows the numeric results even when the explanation call fails.
+   * Stores the executed scenario parameters for context inheritance on
+   * follow-up queries (Requirement 2.5).
    *
    * @param {Object} result - Result_Contract from the backend
+   * @param {Object} [interpretation={}] - InterpretResult that produced this result
    * @private
    */
-  async _presentResult(result) {
+  async _presentResult(result, interpretation = {}) {
     this.currentResult = result;
+
+    // ── Store previous scenario for follow-up context (Req 2.5) ─────────────
+    this._previousScenario = {
+      productId: interpretation.productId || result.productId || this.currentProductId || null,
+      discountPercent: interpretation.discountPercent ?? result.discountPercent ?? null,
+      quantity: interpretation.quantity ?? result.quantity ?? null,
+      promotionType: interpretation.promotionType ?? result.promotionType ?? null,
+    };
 
     // Render the numbers immediately — explanation is optional
     this.ui.renderResults(result);
@@ -599,6 +682,75 @@ class MarginWiseApp {
   }
 
   // ─── Clarification handling ───────────────────────────────────────────────
+
+  /**
+   * Handle the user's answer to a clarification question.
+   * Re-submits the original query together with the clarification answer as context.
+   * Requirement: 2.2
+   *
+   * @param {string} answer - The user's clarification answer
+   * @private
+   */
+  _handleClarificationSubmit(answer) {
+    if (!answer) {
+      this.ui.showError('Escribí tu respuesta antes de continuar.', 'input-clarification-answer');
+      return;
+    }
+
+    // Build the combined query: append the answer to the original query so
+    // Bedrock receives full context in one shot.
+    const originalQuery = this._pendingClarificationQuery || '';
+    const combinedQuery = originalQuery
+      ? `${originalQuery} — ${answer}`
+      : answer;
+
+    this._pendingClarificationQuery = null;
+    this.handleScenarioQuery(combinedQuery, { isClarificationAnswer: true });
+  }
+
+  /**
+   * Handle user confirmation of extracted parameters.
+   * Re-runs calculation using the confirmed interpretation directly.
+   * Requirement: 2.3
+   *
+   * @private
+   */
+  async _handleConfirmationConfirm() {
+    const interpretation = this._pendingConfirmationInterpretation;
+    if (!interpretation) return;
+
+    this._pendingConfirmationInterpretation = null;
+    this._setLoading(true, 'Calculando escenario confirmado…');
+    this._clearResultsError();
+
+    try {
+      const result = await this._executeIntent(interpretation);
+      await this._presentResult(result, interpretation);
+    } catch (err) {
+      this._setLoading(false);
+      console.error('[app] _handleConfirmationConfirm error:', err);
+      this.ui.showResultError(
+        err.message || 'No se pudo calcular el escenario. Intentá de nuevo.'
+      );
+    }
+  }
+
+  /**
+   * Handle user cancellation of a confirmation request.
+   * Clears the pending confirmation and returns to the input state.
+   * Requirement: 2.3
+   *
+   * @private
+   */
+  _handleConfirmationCancel() {
+    this._pendingConfirmationInterpretation = null;
+    // Clear the confirmation UI by hiding the results-area clarification panel
+    const panel = document.getElementById('clarification-panel');
+    if (panel) panel.hidden = true;
+    const confirmPanel = document.getElementById('confirmation-panel');
+    if (confirmPanel) confirmPanel.hidden = true;
+    this._announce('Confirmación cancelada. Podés modificar tu pregunta.', 'polite');
+  }
 
   /**
    * Surface a clarification request from Bedrock to the user.

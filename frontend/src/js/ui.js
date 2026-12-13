@@ -882,6 +882,138 @@ class UIController {
     }, 50);
   }
 
+  // ─── Clarification UI ────────────────────────────────────────────────────
+
+  /**
+   * Display a clarification question from Bedrock in the results area.
+   * Renders a text input and submit button so the user can answer.
+   * The form id must match the event listener in app.js: #form-clarification-answer.
+   *
+   * Requirement: 2.2
+   *
+   * @param {string} question - The clarification question to show
+   */
+  renderClarificationQuestion(question) {
+    if (!this.sectionResultados) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const safeQuestion = this._escapeHtml(question || '¿Podés darnos más detalles?');
+
+    this.sectionResultados.innerHTML = `
+      <div class="clarification-panel" role="region" aria-live="polite" aria-label="Pregunta de aclaración">
+        <p class="clarification-question">${safeQuestion}</p>
+        <form id="form-clarification-answer" novalidate>
+          <label for="input-clarification-answer">Tu respuesta:</label>
+          <input
+            type="text"
+            id="input-clarification-answer"
+            name="answer"
+            required
+            autocomplete="off"
+            aria-required="true"
+          >
+          <span id="error-input-clarification-answer" class="field-error" hidden></span>
+          <button type="submit" class="btn btn--primary">Continuar</button>
+        </form>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    // Move focus to the input so the user can type immediately
+    const input = document.getElementById('input-clarification-answer');
+    if (input) {
+      input.focus();
+    }
+
+    this._announce('Se necesita información adicional. Revisá la pregunta y escribí tu respuesta.', 'polite');
+  }
+
+  // ─── Confirmation UI ──────────────────────────────────────────────────────
+
+  /**
+   * Display extracted parameters for the user to confirm or cancel.
+   * Renders a <dl> list of parameter name/value pairs plus confirm/cancel buttons.
+   * Button ids must match the event listeners in app.js:
+   *   #btn-confirm-parameters, #btn-cancel-confirmation.
+   *
+   * Requirement: 2.3
+   *
+   * @param {Object} parameters - Key/value pairs extracted by Bedrock (null values skipped)
+   * @param {string} [question='¿Estos son los parámetros correctos?'] - Confirmation prompt
+   */
+  renderConfirmationRequest(parameters, question = '¿Estos son los parámetros correctos?') {
+    if (!this.sectionResultados) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const safeQuestion = this._escapeHtml(question);
+
+    // Build the parameter label map for human-readable names
+    const labelMap = {
+      productId: 'Producto',
+      discountPercent: 'Descuento',
+      promotionType: 'Tipo de promoción',
+      quantity: 'Cantidad',
+      targetMarginPercent: 'Margen objetivo',
+      comboDiscount: 'Descuento combo',
+      intent: 'Acción',
+      confidence: 'Confianza',
+    };
+
+    // Build <dt>/<dd> pairs; skip null/undefined values
+    let dtDdPairs = '';
+    if (parameters && typeof parameters === 'object') {
+      Object.entries(parameters).forEach(([key, value]) => {
+        if (value === null || value === undefined) return;
+
+        const label = labelMap[key] || key;
+        let displayValue = value;
+
+        // Format discount/margin as percentage strings
+        if (key === 'discountPercent' || key === 'targetMarginPercent' || key === 'comboDiscount') {
+          displayValue = `${value}%`;
+        }
+        // Format confidence as percentage
+        if (key === 'confidence' && typeof value === 'number') {
+          displayValue = `${Math.round(value * 100)}%`;
+        }
+
+        dtDdPairs += `<dt>${this._escapeHtml(label)}</dt><dd>${this._escapeHtml(String(displayValue))}</dd>`;
+      });
+    }
+
+    this.sectionResultados.innerHTML = `
+      <div class="confirmation-panel" role="region" aria-live="polite" aria-label="Confirmación de parámetros">
+        <p class="confirmation-question">${safeQuestion}</p>
+        <dl class="confirmation-parameters">
+          ${dtDdPairs || '<dt>Sin parámetros</dt><dd>—</dd>'}
+        </dl>
+        <div class="confirmation-actions">
+          <button id="btn-confirm-parameters" type="button" class="btn btn--primary">Confirmar</button>
+          <button id="btn-cancel-confirmation" type="button" class="btn btn--secondary">Cancelar</button>
+        </div>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    // Move focus to the confirm button so keyboard users can act immediately
+    const confirmBtn = document.getElementById('btn-confirm-parameters');
+    if (confirmBtn) {
+      confirmBtn.focus();
+    }
+
+    this._announce('Confirmá los parámetros antes de continuar.', 'polite');
+  }
+
   /**
    * Escape a string for safe injection into innerHTML.
    *
