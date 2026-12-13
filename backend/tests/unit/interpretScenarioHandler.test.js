@@ -173,6 +173,142 @@ describe('buildCalculateMarginBody', () => {
   });
 });
 
+// ── out_of_scope and help terminal intents ────────────────────────────────
+
+describe('handler — out_of_scope and help terminal intents', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(BASE_RESULT)
+    });
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  test('out_of_scope: returns 200 with intent and non-empty message', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'out_of_scope',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    const res = await handler(makeEvent({ query: 'What is my tax rate?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.intent).toBe('out_of_scope');
+    expect(typeof body.message).toBe('string');
+    expect(body.message.length).toBeGreaterThan(0);
+  });
+
+  test('out_of_scope: response has no result, base, or scenario fields', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'out_of_scope',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    const res = await handler(makeEvent({ query: 'Predict my sales next month' }), makeContext());
+    const body = JSON.parse(res.body);
+
+    expect(body.result).toBeUndefined();
+    expect(body.base).toBeUndefined();
+    expect(body.scenario).toBeUndefined();
+  });
+
+  test('out_of_scope: does not invoke calculateMargin or explainResult', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'out_of_scope',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    await handler(makeEvent({ query: 'Give me tax advice' }), makeContext());
+
+    expect(calculateMargin).not.toHaveBeenCalled();
+    expect(bedrockClient.explainResult).not.toHaveBeenCalled();
+  });
+
+  test('help: returns 200 with intent and non-empty message', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'help',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    const res = await handler(makeEvent({ query: 'What can you do?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.intent).toBe('help');
+    expect(typeof body.message).toBe('string');
+    expect(body.message.length).toBeGreaterThan(0);
+  });
+
+  test('help: response has no result, base, or scenario fields', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'help',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    const res = await handler(makeEvent({ query: 'Help me' }), makeContext());
+    const body = JSON.parse(res.body);
+
+    expect(body.result).toBeUndefined();
+    expect(body.base).toBeUndefined();
+    expect(body.scenario).toBeUndefined();
+  });
+
+  test('help: does not invoke calculateMargin or explainResult', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      intent: 'help',
+      productId: null,
+      discountPercent: null,
+      quantity: null,
+      scenarios: null,
+      missingFields: [],
+      confidence: 0.95,
+      requiresConfirmation: false
+    });
+
+    await handler(makeEvent({ query: 'How does this work?' }), makeContext());
+
+    expect(calculateMargin).not.toHaveBeenCalled();
+    expect(bedrockClient.explainResult).not.toHaveBeenCalled();
+  });
+});
+
 // ── handler ────────────────────────────────────────────────────────────────
 
 describe('handler', () => {
