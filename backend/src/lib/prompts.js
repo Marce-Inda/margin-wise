@@ -30,7 +30,7 @@
  * Semantic version for the current prompt set.
  * Included in every Bedrock request log to support auditability.
  */
-const PROMPT_VERSION = '1.0.0';
+const PROMPT_VERSION = '2.0.0';
 
 // ---------------------------------------------------------------------------
 // Allowed values — these must stay in sync with bedrockClient.js validators
@@ -38,14 +38,25 @@ const PROMPT_VERSION = '1.0.0';
 
 /**
  * Valid intent values the interpretQuery prompt may return.
- * Requirements: RF-04 AC-1, Req-11 AC-3
+ * Requirements: RF-04 AC-1, Req-11 AC-3, 1.1, 1.6, 8.2
+ *
+ * Breaking change from v1.0.0:
+ *   Removed: simulate_commission_change, simulate_promotion, simulate_target_margin
+ *   Added:   simulate_two_for_one, simulate_combo, calculate_target_price,
+ *            calculate_volume, compare_scenarios, explain_result,
+ *            list_products, help, out_of_scope
  */
 const ALLOWED_INTENTS = [
-  'simulate_discount',          // User wants to test a percentage or fixed discount
-  'simulate_commission_change', // User wants to test a new commission rate
-  'simulate_promotion',         // User wants a 2x1 or combo promotion
-  'simulate_target_margin',     // User wants to find the price for a target margin
-  'unknown'                     // Intent cannot be determined from the query
+  'simulate_discount',      // User wants to test a percentage or fixed discount
+  'simulate_two_for_one',   // User wants to simulate a 2-for-1 promotion
+  'simulate_combo',         // User wants to simulate a bundle/combo promotion
+  'calculate_target_price', // User wants the price needed to reach a target margin
+  'calculate_volume',       // User wants to know volume needed to reach a revenue/profit goal
+  'compare_scenarios',      // User wants to compare two or more pricing scenarios side by side
+  'explain_result',         // User wants a plain-language explanation of a previous result
+  'list_products',          // User wants to list available products
+  'help',                   // User is asking for general help or usage guidance
+  'out_of_scope'            // Intent is unrelated to pricing/promotion simulation
 ];
 
 /**
@@ -336,6 +347,23 @@ Output:
 }`;
 
 // ---------------------------------------------------------------------------
+// compareScenarios system prompt
+// ---------------------------------------------------------------------------
+
+/**
+ * System prompt for Bedrock multi-scenario comparison explanation.
+ *
+ * Purpose: given an array of Result_Contracts (base + N simulated scenarios),
+ * have Claude produce a plain-language comparison, an actionable
+ * recommendation, and identify the winning scenario.
+ *
+ * Requirements: 4.2, 6.1
+ *
+ * NOTE: Placeholder — full prompt content will be added in a later task (11.1).
+ */
+const COMPARE_SCENARIOS_SYSTEM_PROMPT = '';
+
+// ---------------------------------------------------------------------------
 // Exports
 // ---------------------------------------------------------------------------
 
@@ -350,5 +378,6 @@ module.exports = {
 
   // System prompts
   INTERPRET_QUERY_SYSTEM_PROMPT,
-  EXPLAIN_RESULT_SYSTEM_PROMPT
+  EXPLAIN_RESULT_SYSTEM_PROMPT,
+  COMPARE_SCENARIOS_SYSTEM_PROMPT
 };
