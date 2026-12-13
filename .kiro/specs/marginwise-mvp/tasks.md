@@ -364,7 +364,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 15. Create Configuration and Documentation
 
-- [ ] 15.1 Create `.env.example` - environment variable template
+- [x] 15.1 Create `.env.example` - environment variable template
   - AWS_REGION (e.g., us-east-1)
   - DYNAMODB_TABLE_NAME (e.g., marginwise-products-mvp)
   - BEDROCK_MODEL_ID (e.g., claude-3-haiku)
@@ -374,7 +374,7 @@ The implementation follows the design and requirements documents, with a focus o
   - API_BASE_URL (deployed API Gateway endpoint)
   - _Requirements: Req-9 AC-2, Req-9 AC-3_
 
-- [ ] 15.2 Create `backend/README.md` - backend setup and deployment guide
+- [x] 15.2 Create `backend/README.md` - backend setup and deployment guide
   - Local development setup: sam local start-api
   - Running tests: npm test
   - Deployment steps: sam deploy
@@ -383,7 +383,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Architecture overview and function descriptions
   - _Requirements: RNF-01_
 
-- [ ] 15.3 Create `frontend/README.md` - frontend setup guide
+- [x] 15.3 Create `frontend/README.md` - frontend setup guide
   - Local development setup: npm run dev or python -m http.server
   - Running tests: npm test
   - Deployment steps: npm run build && scripts/deploy-frontend.sh

@@ -307,6 +307,42 @@
         "chatSessionId": "sess_95c02c29-7222-4476-9769-575f56403545",
         "timestamp": 1797124672561
       }
+    ],
+    "15.1 Create `.env.example` - environment variable template": [
+      {
+        "executionId": "50c3aa87-c747-4682-a634-b407786a9894",
+        "chatSessionId": "sess_7d15f6d0-ad4b-4af9-a7f9-30e43267ab52",
+        "timestamp": 1797124794627
+      },
+      {
+        "executionId": "50c3aa87-c747-4682-a634-b407786a9894",
+        "chatSessionId": "sess_7d15f6d0-ad4b-4af9-a7f9-30e43267ab52",
+        "timestamp": 1797124858185
+      }
+    ],
+    "15.2 Create `backend/README.md` - backend setup and deployment guide": [
+      {
+        "executionId": "889bbf0e-1915-4aec-8074-311a8ab90144",
+        "chatSessionId": "sess_15844cbe-a865-4347-90ce-d8a6b6e93ea2",
+        "timestamp": 1797124957321
+      },
+      {
+        "executionId": "889bbf0e-1915-4aec-8074-311a8ab90144",
+        "chatSessionId": "sess_15844cbe-a865-4347-90ce-d8a6b6e93ea2",
+        "timestamp": 1797125026071
+      }
+    ],
+    "15.3 Create `frontend/README.md` - frontend setup guide": [
+      {
+        "executionId": "fe7bdb52-bea0-443b-b38f-e4edf7591910",
+        "chatSessionId": "sess_10a1c5a3-8f14-4efb-b950-cd24651ac8c2",
+        "timestamp": 1797125040322
+      },
+      {
+        "executionId": "fe7bdb52-bea0-443b-b38f-e4edf7591910",
+        "chatSessionId": "sess_10a1c5a3-8f14-4efb-b950-cd24651ac8c2",
+        "timestamp": 1797125115988
+      }
     ]
   }
 }
