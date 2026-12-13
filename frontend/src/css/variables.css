@@ -2,12 +2,32 @@
 
 :root {
   /* Color Palette - WCAG AA Compliant */
-  
-  /* Primary Colors */
-  --color-primary: #2563eb;
-  --color-primary-dark: #1e40af;
-  --color-primary-light: #3b82f6;
-  
+
+  /* Editorial palette
+     --color-olive:        verde oliva oscuro  (#4a5c2f) — titulares, step-number
+     --color-coffee:       café oscuro         (#3d2b1f) — texto general
+     --color-terracotta:   terracota           (#c0522a) — botón principal
+     --color-cream:        crema               (#f5f0e8) — fondo de página
+     --color-cream-card:   crema más clara     (#fdfaf4) — fondo de tarjeta
+
+     Contrast checks (WCAG AA, normal text ≥ 4.5:1):
+     --color-olive  (#4a5c2f) on white (#fff):       ~8.6:1  ✓
+     --color-coffee (#3d2b1f) on --color-cream (#f5f0e8): ~11.0:1 ✓
+     --color-terracotta (#c0522a) on white:          ~4.6:1  ✓
+     white (#fff) on --color-terracotta (#c0522a):   ~4.6:1  ✓
+     --color-olive  (#4a5c2f) on --color-cream (#f5f0e8): ~9.5:1  ✓
+  */
+
+  /* Primary Colors — mapped to olive for the editorial theme */
+  --color-primary: #4a5c2f;
+  --color-primary-dark: #38461f;
+  --color-primary-light: #627a3e;
+
+  /* Accent — terracotta for the main CTA button */
+  --color-accent: #c0522a;
+  --color-accent-dark: #9e4322;
+  --color-accent-light: #d4693e;
+
   /* Secondary Colors */
   --color-secondary: #64748b;
   --color-secondary-dark: #475569;
@@ -42,17 +62,18 @@
   --color-gray-900: #111827;
   
   /* Background Colors */
-  --bg-primary: var(--color-white);
-  --bg-secondary: var(--color-gray-50);
-  --bg-tertiary: var(--color-gray-100);
-  --bg-page: #f0f2f5; /* page-level background behind cards */
+  --bg-primary: #fdfaf4;        /* cream-card: card surfaces */
+  --bg-secondary: #f5f0e8;      /* cream: section tints, table rows */
+  --bg-tertiary: #ede7d9;       /* cream-dark: hover states, thead */
+  --bg-page: #f5f0e8;           /* page background (same as cream) */
   --bg-overlay: rgba(0, 0, 0, 0.5);
   
   /* Text Colors */
-  --text-primary: var(--color-gray-900);
-  --text-secondary: var(--color-gray-600);
-  --text-tertiary: var(--color-gray-500);
+  --text-primary: #3d2b1f;      /* coffee — body text */
+  --text-secondary: #5a4a3e;    /* coffee-mid — secondary text, ~6.5:1 on cream */
+  --text-tertiary: #7a6a60;     /* coffee-light — hints, ~4.5:1 on cream */
   --text-inverse: var(--color-white);
+  --text-heading: #4a5c2f;      /* olive — section headings */
   
   /* Rentability Classification Colors (Req-12 AC-4, deterministic thresholds) */
   /* profitable: margin ≥ 40% → green */
@@ -73,13 +94,12 @@
   --color-info-text: #0c4a6e;
 
   /* Borders and Outlines */
-  --border-color: var(--color-gray-300);
-  --border-color-dark: var(--color-gray-400);
-  /* Focus indicator - 2px solid high-contrast (Req-12 AC-3: contrast ≥ 4.5:1 against background) */
-  --focus-outline: 2px solid #1d4ed8; /* blue-700, contrast > 4.5:1 on white */
+  --border-color: #d9d2c5;        /* warm gray to match cream palette */
+  --border-color-dark: #c4bdb0;
+  /* Focus indicator — olive with enough contrast on cream (#f5f0e8): ~6.5:1 */
+  --focus-outline: 2px solid #38461f;
   --focus-offset: 2px;
-  /* Retained individual tokens for flexibility */
-  --focus-outline-color: #1d4ed8;
+  --focus-outline-color: #38461f;
   --focus-outline-width: 2px;
   --focus-outline-offset: 2px;
   

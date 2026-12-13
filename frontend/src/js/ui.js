@@ -365,26 +365,26 @@ class UIController {
     this._setTableCell(this.basePrecio, this._fmt.formatCurrency(base.price, currency));
     this._setTableCell(this.escenarioPrecio, this._fmt.formatCurrency(scenario.price, currency));
     const priceDelta = (delta && delta.price !== undefined) ? delta.price : (scenario.price - base.price);
-    this._setDeltaCell(this.deltaPrecio, priceDelta, true);
+    this._setDeltaCell(this.deltaPrecio, priceDelta, true, 'currency', currency);
 
     // --- Costo total ---
     this._setTableCell(this.baseCosto, this._fmt.formatCurrency(base.cost, currency));
     this._setTableCell(this.escenarioCosto, this._fmt.formatCurrency(scenario.cost, currency));
     // Cost delta: a decrease (negative) is neutral/good; we invert sign styling
     const costDelta = delta ? (delta.cost !== undefined ? delta.cost : scenario.cost - base.cost) : scenario.cost - base.cost;
-    this._setDeltaCell(this.deltaCosto, costDelta, false /* lower cost is not "positive" for color */);
+    this._setDeltaCell(this.deltaCosto, costDelta, false /* lower cost is not "positive" for color */, 'currency', currency);
 
     // --- Ganancia por unidad ---
     this._setTableCell(this.baseGanancia, this._fmt.formatCurrency(base.profit, currency));
     this._setTableCell(this.escenarioGanancia, this._fmt.formatCurrency(scenario.profit, currency));
     const profitDelta = delta ? delta.profitPerUnit : scenario.profit - base.profit;
-    this._setDeltaCell(this.deltaGanancia, profitDelta, true);
+    this._setDeltaCell(this.deltaGanancia, profitDelta, true, 'currency', currency);
 
     // --- Margen % ---
     this._setTableCell(this.baseMargen, this._fmt.formatPercent(base.marginPercent));
     this._setTableCell(this.escenarioMargen, this._fmt.formatPercent(scenario.marginPercent));
     const marginDelta = delta ? delta.marginPoints : scenario.marginPercent - base.marginPercent;
-    this._setDeltaCell(this.deltaMargen, marginDelta, true);
+    this._setDeltaCell(this.deltaMargen, marginDelta, true, 'pp');
   }
 
   /**
@@ -403,16 +403,55 @@ class UIController {
 
   /**
    * Set a delta cell: formats value with +/- prefix and applies color class.
+   * For currency deltas the value is formatted as es-AR currency (e.g. -$500,00).
+   * For margin deltas the value is formatted in pp with comma decimal (e.g. -13,5 pp).
    *
    * @param {HTMLElement|null} cell
    * @param {number} rawDelta - Numeric difference (can be positive, negative, zero)
    * @param {boolean} positiveIsGood - Whether positive delta should be styled green
+   * @param {'raw'|'currency'|'pp'} [format='raw'] - How to format the delta text
+   * @param {string} [currency='ARS'] - ISO currency code, used when format='currency'
    * @private
    */
-  _setDeltaCell(cell, rawDelta, positiveIsGood) {
+  _setDeltaCell(cell, rawDelta, positiveIsGood, format = 'raw', currency = 'ARS') {
     if (!cell) return;
 
-    const { text, sign } = this._fmt.formatDelta(rawDelta);
+    // Determine sign for CSS class (use raw numeric value regardless of format)
+    const { sign } = this._fmt.formatDelta(rawDelta);
+
+    // Build display text
+    let text;
+    if (typeof rawDelta !== 'number' || isNaN(rawDelta)) {
+      text = '—';
+    } else if (format === 'currency') {
+      // Format as signed es-AR currency
+      const absFormatted = this._fmt.formatCurrency(Math.abs(rawDelta), currency);
+      if (rawDelta > 0) {
+        text = `+${absFormatted}`;
+      } else if (rawDelta < 0) {
+        text = `-${absFormatted}`;
+      } else {
+        text = absFormatted;
+      }
+    } else if (format === 'pp') {
+      // Format margin points with comma decimal (es-AR) and "pp" suffix
+      const absVal = Math.abs(rawDelta).toLocaleString('es-AR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      });
+      if (rawDelta > 0) {
+        text = `+${absVal} pp`;
+      } else if (rawDelta < 0) {
+        text = `-${absVal} pp`;
+      } else {
+        text = `${absVal} pp`;
+      }
+    } else {
+      // Legacy raw format (kept for callers that don't pass format)
+      const result = this._fmt.formatDelta(rawDelta);
+      text = result.text;
+    }
+
     cell.textContent = text;
 
     // Remove all delta classes before re-applying
@@ -460,7 +499,8 @@ class UIController {
       const price = scenario.price;
 
       if (typeof profit === 'number' && typeof price === 'number' && price > 0) {
-        const x = Math.abs(profit / price * 100).toFixed(2);
+        const xNum = Math.abs(profit / price * 100);
+        const x = xNum.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         if (profit > 0) {
           phraseEl.textContent = `Por cada $100 cobrados, ganás $${x}.`;
         } else if (profit < 0) {
