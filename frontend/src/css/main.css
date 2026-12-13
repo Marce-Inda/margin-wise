@@ -595,46 +595,27 @@ legend + * {
 }
 
 /* ✓ Profitable — green (margin ≥ 40%) */
-.classification-badge.profitable {
+/* Class name matches ui.js _classificationMeta() cssClass: 'badge--profitable' */
+.classification-badge.badge--profitable {
   background-color: var(--color-profitable-bg);
   color: var(--color-profitable-text);
   border: 1px solid var(--color-profitable);
 }
 
-.classification-badge.profitable::before {
-  content: "✓";
-  font-weight: var(--font-weight-bold);
-  font-size: 1.1em;
-  flex-shrink: 0;
-  aria-hidden: true;
-}
-
 /* ⚠ Profitable reduced margin — amber (20% ≤ margin < 40%) */
-.classification-badge.profitable_reduced_margin {
+/* Class name matches ui.js _classificationMeta() cssClass: 'badge--reduced-margin' */
+.classification-badge.badge--reduced-margin {
   background-color: var(--color-reduced-margin-bg);
   color: var(--color-reduced-margin-text);
   border: 1px solid var(--color-reduced-margin);
 }
 
-.classification-badge.profitable_reduced_margin::before {
-  content: "⚠";
-  font-weight: var(--font-weight-bold);
-  font-size: 1.1em;
-  flex-shrink: 0;
-}
-
 /* ✗ Unprofitable — red (margin < 20%) */
-.classification-badge.unprofitable {
+/* Class name matches ui.js _classificationMeta() cssClass: 'badge--unprofitable' */
+.classification-badge.badge--unprofitable {
   background-color: var(--color-unprofitable-bg);
   color: var(--color-unprofitable-text);
   border: 1px solid var(--color-unprofitable);
-}
-
-.classification-badge.unprofitable::before {
-  content: "✗";
-  font-weight: var(--font-weight-bold);
-  font-size: 1.1em;
-  flex-shrink: 0;
 }
 
 /* =============================================================================
