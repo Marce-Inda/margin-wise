@@ -10,18 +10,24 @@
  *   1. Parse and validate the incoming query
  *   2. Call bedrockClient.interpretQuery to extract intent + parameters
  *   3. If Bedrock is unavailable → 503
- *   4. If clarification is needed (low confidence / unknown intent) → 200 with clarification
- *   5. Validate extracted parameters against business rules
- *   6. Invoke calculateMarginHandler internally with the extracted parameters
- *   7. Optionally call bedrockClient.explainResult to add a human-friendly explanation
- *   8. Return the full response: interpretation + result + explanation
+ *   4. Terminal intents (out_of_scope, help) → 200 with static message
+ *   5. Confidence routing:
+ *      a. missingFields non-empty → 200 clarification
+ *      b. productId not in catalog → 200 clarification
+ *      c. confidence < 0.80 → 200 clarification
+ *      d. confidence [0.80, 0.90) → 200 requiresConfirmation
+ *      e. confidence ≥ 0.90 → proceed to calculation
+ *   6. Validate extracted parameters against business rules
+ *   7. Invoke calculateMarginHandler internally with the extracted parameters
+ *   8. Optionally call bedrockClient.explainResult to add a human-friendly explanation
+ *   9. Return the full response: interpretation + result + explanation
  *
  * Response codes:
- *   200 – Success (may include clarificationNeeded: true)
- *   400 – Missing or invalid query text
+ *   200 – Success (may include clarificationNeeded/requiresConfirmation)
+ *   400 – Missing or invalid query text, or invalid extracted parameters
  *   503 – Bedrock service unavailable
  *
- * Requirements: RF-04, Req-4, Req-15
+ * Requirements: RF-04, Req-4, Req-15, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6
  */
 
 'use strict';
@@ -35,6 +41,17 @@ const {
   DEMO_PRODUCTS
 } = require('../config/constants');
 const { logError, logWarn, logInfo } = require('../lib/errorHandler');
+
+// ── Confidence thresholds ────────────────────────────────────────────────────
+
+/**
+ * Confidence bands for routing decisions.
+ * ≥ HIGH  → execute calculation directly
+ * ≥ LOW   → ask user to confirm extracted parameters
+ * < LOW   → ask user for clarification
+ */
+const CONFIDENCE_HIGH = 0.90;
+const CONFIDENCE_LOW = 0.80;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -57,10 +74,11 @@ function response(statusCode, body) {
 }
 
 /**
- * Parse the event body, returning either { query, context } or { error, code }.
+ * Parse the event body, returning either { query, context, previousScenario }
+ * or { error, code }.
  *
  * @param {object} event
- * @returns {{ query?: string, context?: string, error?: string, code?: string }}
+ * @returns {{ query?: string, context?: string, previousScenario?: object|null, error?: string, code?: string }}
  */
 function parseBody(event) {
   if (!event.body) {
@@ -81,37 +99,46 @@ function parseBody(event) {
     };
   }
 
+  // Task 5.1: Accept previousScenario from the request body
+  const previousScenario =
+    body.previousScenario && typeof body.previousScenario === 'object' && !Array.isArray(body.previousScenario)
+      ? body.previousScenario
+      : null;
+
   return {
     query: body.query.trim(),
-    context: typeof body.context === 'string' ? body.context.trim() : ''
+    context: typeof body.context === 'string' ? body.context.trim() : '',
+    previousScenario
   };
 }
 
 /**
  * Validate the parameters extracted by Bedrock against business rules.
+ * Accepts the flat v2 InterpretResult (top-level fields) or a legacy
+ * extractedParameters object — both shapes are tolerated here.
  *
- * @param {object} extracted - extractedParameters from interpretQuery response
+ * @param {object} params - Flat parameter object (productId, discountPercent, etc.)
  * @returns {{ valid: boolean, errors: string[] }}
  */
-function validateExtractedParameters(extracted) {
+function validateExtractedParameters(params) {
   const errors = [];
 
-  if (extracted.discountPercent !== undefined) {
-    const v = extracted.discountPercent;
+  if (params.discountPercent !== undefined && params.discountPercent !== null) {
+    const v = params.discountPercent;
     if (typeof v !== 'number' || v < 0 || v > 100) {
       errors.push('discountPercent must be a number between 0 and 100');
     }
   }
 
-  if (extracted.commissionPercent !== undefined) {
-    const v = extracted.commissionPercent;
+  if (params.commissionPercent !== undefined && params.commissionPercent !== null) {
+    const v = params.commissionPercent;
     if (typeof v !== 'number' || v < 0 || v > 100) {
       errors.push('commissionPercent must be a number between 0 and 100');
     }
   }
 
-  if (extracted.targetMarginPercent !== undefined) {
-    const v = extracted.targetMarginPercent;
+  if (params.targetMarginPercent !== undefined && params.targetMarginPercent !== null) {
+    const v = params.targetMarginPercent;
     if (typeof v !== 'number' || v < 0 || v > 100) {
       errors.push('targetMarginPercent must be a number between 0 and 100');
     }
@@ -124,36 +151,41 @@ function validateExtractedParameters(extracted) {
  * Map a Bedrock intent to the promotionType expected by calculateMarginHandler.
  *
  * @param {string} intent
- * @param {object} extracted - extractedParameters
  * @returns {string|null} promotionType or null for base calculation
  */
-function mapIntentToPromotionType(intent, extracted) {
+function mapIntentToPromotionType(intent) {
   switch (intent) {
     case 'simulate_discount':
       return 'simple_discount';
+    case 'simulate_two_for_one':
     case 'simulate_promotion_2x1':
       return '2x1';
     case 'find_target_price':
+    case 'calculate_target_price':
       return 'target_margin';
     case 'simulate_commission_change':
-      // commission_change is handled by calculateMargin via the commissionPercent field
       return null;
     case 'simulate_combo':
-      return 'simple_discount'; // fall back to discount for now; combo handled by simulatePromotion
+      return 'simple_discount';
     default:
       return null;
   }
 }
 
 /**
- * Build the event body for calculateMarginHandler from the interpretation result.
+ * Build the event body for calculateMarginHandler from the flat v2 InterpretResult.
  *
- * @param {object} interpretation - interpretQuery response
+ * The v2 schema stores productId, discountPercent, quantity, etc. at the top level
+ * of the InterpretResult object (not nested under extractedParameters).
+ *
+ * @param {object} interpretation - InterpretResult (v2 flat schema)
  * @returns {object} body suitable for calculateMarginHandler
  */
 function buildCalculateMarginBody(interpretation) {
-  const { intent, extractedParameters: p } = interpretation;
-  const promotionType = mapIntentToPromotionType(intent, p);
+  // Support both v2 flat schema (top-level fields) and legacy v1 nested schema.
+  const p = interpretation.extractedParameters || interpretation;
+  const intent = interpretation.intent;
+  const promotionType = mapIntentToPromotionType(intent);
 
   const body = {
     productId: p.productId
@@ -163,19 +195,19 @@ function buildCalculateMarginBody(interpretation) {
     body.promotionType = promotionType;
   }
 
-  if (p.discountPercent !== undefined) {
+  if (p.discountPercent !== undefined && p.discountPercent !== null) {
     body.discountPercent = p.discountPercent;
   }
 
-  if (p.targetMarginPercent !== undefined) {
+  if (p.targetMarginPercent !== undefined && p.targetMarginPercent !== null) {
     body.targetMarginPercent = p.targetMarginPercent;
   }
 
-  if (p.commissionPercent !== undefined) {
+  if (p.commissionPercent !== undefined && p.commissionPercent !== null) {
     body.commissionPercent = p.commissionPercent;
   }
 
-  if (p.quantity !== undefined) {
+  if (p.quantity !== undefined && p.quantity !== null) {
     body.quantity = p.quantity;
   }
 
@@ -183,13 +215,26 @@ function buildCalculateMarginBody(interpretation) {
 }
 
 /**
- * Fetch the product list to include in clarification responses.
+ * Build a human-readable clarification question from a list of missing field names.
+ *
+ * @param {string[]} missingFields
+ * @returns {string}
+ */
+function buildClarificationQuestion(missingFields) {
+  if (!missingFields || missingFields.length === 0) {
+    return 'Por favor, aclará tu consulta. ¿Qué producto y qué tipo de promoción querés simular?';
+  }
+  return `Para continuar necesito: ${missingFields.join(', ')}. ¿Podés especificarlo?`;
+}
+
+/**
+ * Fetch the product list to check catalog membership or use in clarification responses.
  * Falls back to DEMO_PRODUCTS if DynamoDB is unavailable.
  *
  * @param {string} requestId
  * @returns {Promise<object[]>}
  */
-async function fetchProductListForClarification(requestId) {
+async function fetchProductList(requestId) {
   try {
     const dbClient = createDynamoDBClient();
     return await dbClient.listProducts('all');
@@ -223,7 +268,8 @@ async function handler(event, context) {
     });
   }
 
-  const { query, context: queryContext } = parsed;
+  // Task 5.1: previousScenario extracted alongside query and context
+  const { query, context: queryContext, previousScenario } = parsed;
 
   // ── 2. Load config ────────────────────────────────────────────────────────
   let config = {};
@@ -251,8 +297,10 @@ async function handler(event, context) {
   // ── 4. Call interpretQuery ────────────────────────────────────────────────
   let interpretation;
   try {
+    // Task 5.1: forward previousScenario to interpretQuery
     interpretation = await interpretQuery(bedrockClient, query, {
       context: queryContext,
+      previousScenario: previousScenario || null,
       requestId,
       config
     });
@@ -301,20 +349,118 @@ async function handler(event, context) {
     });
   }
 
-  // ── 6. Check confidence and intent validity ───────────────────────────────
+  // ── 6. Confidence routing (Task 5.2) ─────────────────────────────────────
+  //
+  // The v2 InterpretResult uses a flat schema: productId, discountPercent,
+  // quantity, missingFields, confidence, and requiresConfirmation are all
+  // top-level fields.
+  //
+  // Priority order (highest wins):
+  //   1. missingFields non-empty → clarification regardless of confidence
+  //   2. productId not in catalog → clarification
+  //   3. confidence < 0.80 → clarification
+  //   4. confidence [0.80, 0.90) → requiresConfirmation (no calculation yet)
+  //   5. confidence ≥ 0.90 → execute calculation
+
+  // ── 6a. missingFields check (overrides all confidence levels) ─────────────
+  const missingFields = Array.isArray(interpretation.missingFields)
+    ? interpretation.missingFields
+    : [];
+
+  if (missingFields.length > 0) {
+    logInfo('interpretScenarioHandler', 'clarification_missing_fields', requestId, {
+      missingFields
+    });
+    return response(200, {
+      clarificationNeeded: true,
+      clarificationQuestion: buildClarificationQuestion(missingFields),
+      fallbackAvailable: true
+    });
+  }
+
+  // ── 6b. productId not found in catalog ───────────────────────────────────
+  // Fetch the product list once and re-use it for the clarification response
+  // if needed further down.
+  const products = await fetchProductList(requestId);
+
+  const extractedProductId = interpretation.productId ||
+    (interpretation.extractedParameters && interpretation.extractedParameters.productId);
+
+  if (extractedProductId) {
+    const productExists = products.some(p => p.productId === extractedProductId);
+    if (!productExists) {
+      logInfo('interpretScenarioHandler', 'clarification_product_not_found', requestId, {
+        productId: extractedProductId
+      });
+      return response(200, {
+        clarificationNeeded: true,
+        clarificationQuestion:
+          'Ese producto no está en el catálogo. ¿Cuál producto querías consultar?',
+        availableProducts: products.map(p => ({ productId: p.productId, name: p.name })),
+        fallbackAvailable: true
+      });
+    }
+  }
+
+  // ── 6c. confidence < 0.80 → clarification ────────────────────────────────
+  const confidence = typeof interpretation.confidence === 'number' ? interpretation.confidence : 0;
+
+  if (confidence < CONFIDENCE_LOW) {
+    logInfo('interpretScenarioHandler', 'clarification_low_confidence', requestId, {
+      confidence
+    });
+    return response(200, {
+      clarificationNeeded: true,
+      clarificationQuestion:
+        'Por favor, aclará tu consulta. ¿Qué producto y qué tipo de promoción querés simular?',
+      fallbackAvailable: true
+    });
+  }
+
+  // ── 6d. confidence [0.80, 0.90) → requiresConfirmation ──────────────────
+  if (confidence < CONFIDENCE_HIGH) {
+    logInfo('interpretScenarioHandler', 'requires_confirmation', requestId, { confidence });
+
+    // Collect the extracted parameters from either the flat v2 or legacy schema
+    const ep = interpretation.extractedParameters || {};
+    const parameters = {
+      productId: interpretation.productId || ep.productId || null,
+      discountPercent:
+        interpretation.discountPercent !== undefined
+          ? interpretation.discountPercent
+          : ep.discountPercent !== undefined
+            ? ep.discountPercent
+            : null,
+      quantity:
+        interpretation.quantity !== undefined
+          ? interpretation.quantity
+          : ep.quantity !== undefined
+            ? ep.quantity
+            : null
+    };
+
+    return response(200, {
+      requiresConfirmation: true,
+      parameters,
+      confirmationQuestion: '¿Querés confirmar estos parámetros?',
+      fallbackAvailable: true
+    });
+  }
+
+  // ── 6e. confidence ≥ 0.90 → proceed to calculation ───────────────────────
+  logInfo('interpretScenarioHandler', 'routing_execute', requestId, { confidence });
+
+  // ── 7. Legacy intent/confidence check (guards non-v2 Bedrock responses) ──
+  // If the response came from an older Bedrock schema that still has
+  // clarificationNeeded / no missingFields array, honour it here.
   const intentAllowed = ALLOWED_INTENTS.includes(interpretation.intent);
-  const confidenceSufficient = interpretation.confidence >= BEDROCK_CONFIDENCE_THRESHOLD;
-  const needsClarification =
-    interpretation.clarificationNeeded === true ||
-    !confidenceSufficient ||
-    !intentAllowed;
+  const needsLegacyClarification =
+    interpretation.clarificationNeeded === true || !intentAllowed;
 
-  if (needsClarification) {
-    const products = await fetchProductListForClarification(requestId);
-
+  if (needsLegacyClarification) {
     logInfo('interpretScenarioHandler', 'clarification_needed', requestId, {
       intentAllowed,
-      confidenceSufficient
+      confidence
     });
 
     return response(200, {
@@ -332,10 +478,16 @@ async function handler(event, context) {
     });
   }
 
-  // ── 7. Validate extracted parameters ─────────────────────────────────────
-  const { valid, errors: paramErrors } = validateExtractedParameters(
-    interpretation.extractedParameters || {}
-  );
+  // ── 8. Validate extracted parameters ─────────────────────────────────────
+  // Support both flat v2 (top-level) and legacy nested (extractedParameters)
+  const paramsToValidate = interpretation.extractedParameters ||
+    {
+      productId: interpretation.productId,
+      discountPercent: interpretation.discountPercent,
+      quantity: interpretation.quantity
+    };
+
+  const { valid, errors: paramErrors } = validateExtractedParameters(paramsToValidate);
 
   if (!valid) {
     return response(400, {
@@ -346,7 +498,7 @@ async function handler(event, context) {
     });
   }
 
-  // ── 8. Run the margin calculation ─────────────────────────────────────────
+  // ── 9. Run the margin calculation ─────────────────────────────────────────
   const calcBody = buildCalculateMarginBody(interpretation);
   const calcEvent = {
     body: JSON.stringify(calcBody)
@@ -373,7 +525,7 @@ async function handler(event, context) {
 
   const result = JSON.parse(calcResponse.body);
 
-  // ── 9. Optionally add Bedrock explanation ─────────────────────────────────
+  // ── 10. Optionally add Bedrock explanation ─────────────────────────────────
   let explanation = null;
   try {
     explanation = await explainResult(bedrockClient, result, {
@@ -385,19 +537,26 @@ async function handler(event, context) {
     logWarn('interpretScenarioHandler', 'explain_result_failed', requestId, (err && err.code) || 'EXPLAIN_ERROR');
   }
 
-  // ── 10. Return full response ───────────────────────────────────────────────
+  // ── 11. Return full response ───────────────────────────────────────────────
   logInfo('interpretScenarioHandler', 'request_complete', requestId, {
     intent: interpretation.intent,
     hasExplanation: explanation !== null
   });
 
+  // Build the interpretation block — compatible with both v2 flat and v1 nested schemas
+  const interpretationBlock = {
+    intent: interpretation.intent,
+    confidence: interpretation.confidence,
+    clarificationNeeded: false
+  };
+
+  // Include extractedParameters if present (v1 legacy callers expect it)
+  if (interpretation.extractedParameters) {
+    interpretationBlock.extractedParameters = interpretation.extractedParameters;
+  }
+
   const responseBody = {
-    interpretation: {
-      intent: interpretation.intent,
-      extractedParameters: interpretation.extractedParameters,
-      confidence: interpretation.confidence,
-      clarificationNeeded: false
-    },
+    interpretation: interpretationBlock,
     result
   };
 

@@ -91,7 +91,7 @@ describe('parseBody', () => {
 
   test('returns trimmed query and context on success', () => {
     const result = parseBody({ body: JSON.stringify({ query: '  hello  ', context: 'ctx' }) });
-    expect(result).toEqual({ query: 'hello', context: 'ctx' });
+    expect(result).toEqual({ query: 'hello', context: 'ctx', previousScenario: null });
   });
 
   test('defaults context to empty string when absent', () => {
@@ -393,8 +393,8 @@ describe('handler', () => {
     const res = await handler(makeEvent({ query: 'maybe discount?' }), makeContext());
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.interpretation.clarificationNeeded).toBe(true);
-    expect(body.availableProducts).toBeInstanceOf(Array);
+    expect(body.clarificationNeeded).toBe(true);
+    expect(typeof body.clarificationQuestion).toBe('string');
   });
 
   test('returns clarification when clarificationNeeded is true in Bedrock response', async () => {
@@ -427,7 +427,9 @@ describe('handler', () => {
   test('falls back to demo products when DynamoDB fails during clarification', async () => {
     bedrockClient.interpretQuery.mockResolvedValue({
       ...MOCK_INTERPRETATION,
-      confidence: 0.70
+      extractedParameters: { productId: 'unknown_product', discountPercent: 20 },
+      confidence: 0.95,
+      clarificationNeeded: false
     });
     createDynamoDBClient.mockReturnValue({
       listProducts: jest.fn().mockRejectedValue(new Error('DB down'))
@@ -503,5 +505,245 @@ describe('handler', () => {
       'same discount',
       expect.objectContaining({ context: 'last product was medialuna' })
     );
+  });
+});
+
+// ── Task 5.3 — Confidence routing tests ───────────────────────────────────
+// Validates: Requirements 2.1, 2.2, 2.3, 2.4
+
+describe('handler — confidence routing', () => {
+  // v2 flat interpretation with the product already in catalog (cafe_mediano)
+  const V2_BASE = {
+    intent: 'simulate_discount',
+    productId: 'cafe_mediano',
+    discountPercent: 20,
+    quantity: null,
+    scenarios: null,
+    missingFields: [],
+    confidence: 0.95,
+    requiresConfirmation: false
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(BASE_RESULT)
+    });
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  // 2.1 — High confidence proceeds to calculation
+  test('confidence 0.95 with no missing fields returns a result (triggers calculation)', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...V2_BASE, confidence: 0.95 });
+
+    const res = await handler(makeEvent({ query: '20% discount on café mediano?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    // A result field means the financial engine was invoked
+    expect(body.result).toBeDefined();
+    expect(body.clarificationNeeded).toBeUndefined();
+    expect(body.requiresConfirmation).toBeUndefined();
+    expect(calculateMargin).toHaveBeenCalledTimes(1);
+  });
+
+  // 2.2 — Mid-band confidence asks for user confirmation without running engine
+  test('confidence 0.85 returns requiresConfirmation: true without calling calculateMargin', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...V2_BASE, confidence: 0.85 });
+
+    const res = await handler(makeEvent({ query: '20% discount?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.requiresConfirmation).toBe(true);
+    expect(body.confirmationQuestion).toBeDefined();
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+
+  // 2.3 — Low confidence asks for clarification without running engine
+  test('confidence 0.70 returns clarification question without calling calculateMargin', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...V2_BASE, confidence: 0.70 });
+
+    const res = await handler(makeEvent({ query: 'maybe a discount?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.clarificationNeeded).toBe(true);
+    expect(typeof body.clarificationQuestion).toBe('string');
+    expect(body.clarificationQuestion.length).toBeGreaterThan(0);
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+
+  // 2.4 — missingFields overrides high confidence and forces clarification
+  test('confidence 0.95 but missingFields: ["productId"] returns clarification, not calculation', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...V2_BASE,
+      confidence: 0.95,
+      productId: null,
+      missingFields: ['productId']
+    });
+
+    const res = await handler(makeEvent({ query: '20% discount?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.clarificationNeeded).toBe(true);
+    expect(typeof body.clarificationQuestion).toBe('string');
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+});
+
+// ── Task 5.4 — previousScenario context tests ─────────────────────────────
+// Validates: Requirements 2.5
+
+describe('handler — previousScenario context forwarding', () => {
+  const PREVIOUS_SCENARIO = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2250, cost: 1350, profit: 900, marginPercent: 40 },
+    classification: 'profitable',
+    delta: { profitPerUnit: -250, marginPoints: -6 },
+    formulaVersion: '1.0'
+  };
+
+  // Different results for 10% vs 30% discount
+  const RESULT_10 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2250, cost: 1350, profit: 900, marginPercent: 40 },
+    classification: 'profitable',
+    delta: { profitPerUnit: -250, marginPoints: -6 },
+    formulaVersion: '1.0'
+  };
+
+  const RESULT_30 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 1750, cost: 1350, profit: 400, marginPercent: 22.86 },
+    classification: 'profitable_reduced_margin',
+    delta: { profitPerUnit: -750, marginPoints: -23.14 },
+    formulaVersion: '1.0'
+  };
+
+  const V2_HIGH_CONFIDENCE = (discountPercent) => ({
+    intent: 'simulate_discount',
+    productId: 'cafe_mediano',
+    discountPercent,
+    quantity: null,
+    scenarios: null,
+    missingFields: [],
+    confidence: 0.95,
+    requiresConfirmation: false
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  // 2.5 — previousScenario is forwarded to interpretQuery
+  test('previousScenario is forwarded to interpretQuery in the options object', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue(V2_HIGH_CONFIDENCE(20));
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(RESULT_10)
+    });
+
+    await handler(
+      makeEvent({ query: 'now try 20%', previousScenario: PREVIOUS_SCENARIO }),
+      makeContext()
+    );
+
+    const callOptions = bedrockClient.interpretQuery.mock.calls[0][2];
+    expect(callOptions.previousScenario).toEqual(PREVIOUS_SCENARIO);
+  });
+
+  // 2.5 — Two requests with same previousScenario but different discountPercent produce different results
+  test('two requests with the same previousScenario but different discountPercent produce different Result_Contracts', async () => {
+    // First request: 10% discount
+    bedrockClient.interpretQuery.mockResolvedValueOnce(V2_HIGH_CONFIDENCE(10));
+    calculateMargin.mockResolvedValueOnce({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(RESULT_10)
+    });
+
+    const res1 = await handler(
+      makeEvent({ query: '10% discount', previousScenario: PREVIOUS_SCENARIO }),
+      makeContext()
+    );
+
+    // Second request: 30% discount (same previousScenario)
+    bedrockClient.interpretQuery.mockResolvedValueOnce(V2_HIGH_CONFIDENCE(30));
+    calculateMargin.mockResolvedValueOnce({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(RESULT_30)
+    });
+
+    const res2 = await handler(
+      makeEvent({ query: '30% discount', previousScenario: PREVIOUS_SCENARIO }),
+      makeContext()
+    );
+
+    expect(res1.statusCode).toBe(200);
+    expect(res2.statusCode).toBe(200);
+
+    const body1 = JSON.parse(res1.body);
+    const body2 = JSON.parse(res2.body);
+
+    // Both responses must carry a result
+    expect(body1.result).toBeDefined();
+    expect(body2.result).toBeDefined();
+
+    // The scenario results must differ
+    expect(body1.result).not.toEqual(body2.result);
+    expect(body1.result.scenario.price).not.toBe(body2.result.scenario.price);
+  });
+
+  // 2.5 — Second request recalculates from scratch (calculateMargin is called once per request)
+  test('each request triggers a fresh calculation — the previous result is not reused', async () => {
+    bedrockClient.interpretQuery
+      .mockResolvedValueOnce(V2_HIGH_CONFIDENCE(10))
+      .mockResolvedValueOnce(V2_HIGH_CONFIDENCE(30));
+
+    calculateMargin
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(RESULT_10)
+      })
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(RESULT_30)
+      });
+
+    await handler(
+      makeEvent({ query: '10% discount', previousScenario: PREVIOUS_SCENARIO }),
+      makeContext()
+    );
+
+    await handler(
+      makeEvent({ query: '30% discount', previousScenario: PREVIOUS_SCENARIO }),
+      makeContext('second-request')
+    );
+
+    // calculateMargin must have been invoked exactly once per handler call
+    expect(calculateMargin).toHaveBeenCalledTimes(2);
+
+    // The two calls must have used different discount values in the body
+    const body1 = JSON.parse(calculateMargin.mock.calls[0][0].body);
+    const body2 = JSON.parse(calculateMargin.mock.calls[1][0].body);
+    expect(body1.discountPercent).toBe(10);
+    expect(body2.discountPercent).toBe(30);
   });
 });
