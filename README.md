@@ -6,6 +6,32 @@ A price and promotion simulator for small businesses. MarginWise lets owners loa
 
 ---
 
+## Estado del proyecto
+
+**🟢 Demo en vivo:** [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/)
+
+La versión publicada en Amplify funciona en **Modo Manual**: todas las simulaciones se ejecutan en el navegador usando el motor local (`engine.bundle.js` + `ManualClient`). No requiere backend ni credenciales AWS.
+
+| Modo | Estado | Qué funciona |
+|------|--------|-------------|
+| **Modo Manual** | 🟢 Operativo (Amplify) | Todas las simulaciones: descuento, 2×1, combo, margen objetivo, totales por cantidad |
+| **Modo AWS** | 🔵 Requiere despliegue | Agrega consulta en lenguaje natural (Bedrock), catálogo en DynamoDB y API Gateway |
+
+Para el guion de demo con valores exactos verificables, ver [DEMO.md](DEMO.md).
+Para la narrativa del hackatón y la tabla de capacidades, ver [HACKATHON.md](HACKATHON.md).
+
+### Verificación rápida
+
+Sin instalar nada, podés confirmar que la aplicación funciona correctamente con estos pasos:
+
+1. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/)
+2. Seleccioná **Café Mediano** en la lista de productos.
+3. Elegí **Promoción 2×1** e ingresá cantidad **30**.
+4. Hacé clic en **Calcular escenario**.
+5. Verificá los resultados: 15 promociones · ARS 37.500 ingresos totales · ARS 40.500 costos totales · **−ARS 3.000 pérdida total** · clasificación **No rentable**.
+
+---
+
 ## Table of Contents
 
 1. [MVP Scope](#mvp-scope)
@@ -302,6 +328,8 @@ Replace `prod` with `dev` or `staging` to deploy to separate environments (each 
 
 | Document | Location |
 |----------|----------|
+| **Hackathon narrative and capability summary** | [HACKATHON.md](HACKATHON.md) |
+| **Step-by-step demo guide with expected values** | [DEMO.md](DEMO.md) |
 | Product vision and scope | [docs/01-vision-y-alcance.md](docs/01-vision-y-alcance.md) |
 | Functional requirements | [docs/02-requisitos-funcionales.md](docs/02-requisitos-funcionales.md) |
 | Technical architecture | [docs/03-arquitectura-tecnica.md](docs/03-arquitectura-tecnica.md) |
