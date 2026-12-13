@@ -486,7 +486,7 @@ The implementation follows the design and requirements documents, with a focus o
 
 ### 20. Backend Integration Tests — DynamoDB
 
-- [ ] 20.1 Test `loadProduct()` and `listProducts()` in `dynamodbClient.js`
+- [x] 20.1 Test `loadProduct()` and `listProducts()` in `dynamodbClient.js`
   - Write tests in `backend/tests/integration/dynamodbClient.test.js`
   - Use DynamoDB Local or mocked AWS SDK
   - Test: `loadProduct(id)` returns correct product when it exists
@@ -494,7 +494,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Test: `listProducts()` returns all products; with filter returns subset
   - _Requirements: RF-01, Req-17_
 
-- [ ] 20.2 Test `createProduct()` in `dynamodbClient.js`
+- [x] 20.2 Test `createProduct()` in `dynamodbClient.js`
   - Add tests to `backend/tests/integration/dynamodbClient.test.js`
   - Test: valid product is stored and can be retrieved
   - Test: creating a product with duplicate productId returns conflict error

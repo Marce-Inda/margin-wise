@@ -458,6 +458,30 @@
         "chatSessionId": "sess_7c388a5e-071d-4acf-a46a-771b0d056d1c",
         "timestamp": 1797128446023
       }
+    ],
+    "20.1 Test `loadProduct()` and `listProducts()` in `dynamodbClient.js`": [
+      {
+        "executionId": "997ba9be-3a7c-452e-ac35-275ffe71aa0d",
+        "chatSessionId": "sess_c1c1e6e2-948b-4990-a099-18e9101055c6",
+        "timestamp": 1797128616076
+      },
+      {
+        "executionId": "997ba9be-3a7c-452e-ac35-275ffe71aa0d",
+        "chatSessionId": "sess_c1c1e6e2-948b-4990-a099-18e9101055c6",
+        "timestamp": 1797128678658
+      }
+    ],
+    "20.2 Test `createProduct()` in `dynamodbClient.js`": [
+      {
+        "executionId": "b6bbc41a-7585-44ef-beae-f329482e04ef",
+        "chatSessionId": "sess_808716b4-a592-4916-8f25-9a85fb3241a6",
+        "timestamp": 1797128931417
+      },
+      {
+        "executionId": "b6bbc41a-7585-44ef-beae-f329482e04ef",
+        "chatSessionId": "sess_808716b4-a592-4916-8f25-9a85fb3241a6",
+        "timestamp": 1797128972399
+      }
     ]
   }
 }
