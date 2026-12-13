@@ -57,6 +57,12 @@ describe('formulas.js - Scenario-Specific Calculations', () => {
       expect(result.toNumber()).toBe(2500);
     });
 
+    it('should handle 50% discount — halves the price', () => {
+      const result = applyDiscount(2500, 50);
+      // 2500 × (1 - 0.50) = 2500 × 0.50 = 1250
+      expect(result.toNumber()).toBe(1250);
+    });
+
     it('should handle 100% discount (free)', () => {
       const result = applyDiscount(2500, 100);
       expect(result.toNumber()).toBe(0);
@@ -75,6 +81,43 @@ describe('formulas.js - Scenario-Specific Calculations', () => {
       // 1000 × (1 - 0.3333) = 666.7
       const rounded = result.toDecimalPlaces(2).toNumber();
       expect(rounded).toBeCloseTo(666.7, 1);
+    });
+
+    it('Result_Contract from a discount simulation matches the required schema', () => {
+      // applyDiscount() feeds into simulateDiscountScenario(), which returns the Result_Contract.
+      // This test validates that the full contract structure is correct (RF-05, Req-5 AC-3).
+      const result = simulateDiscountScenario(sampleProduct, 20, thresholds, classifyRentability);
+
+      // Top-level required fields
+      expect(result).toHaveProperty('base');
+      expect(result).toHaveProperty('scenario');
+      expect(result).toHaveProperty('classification');
+      expect(result).toHaveProperty('delta');
+      expect(result).toHaveProperty('formulaVersion');
+
+      // base sub-fields
+      expect(result.base).toHaveProperty('price');
+      expect(result.base).toHaveProperty('cost');
+      expect(result.base).toHaveProperty('profit');
+      expect(result.base).toHaveProperty('marginPercent');
+
+      // scenario sub-fields
+      expect(result.scenario).toHaveProperty('price');
+      expect(result.scenario).toHaveProperty('cost');
+      expect(result.scenario).toHaveProperty('profit');
+      expect(result.scenario).toHaveProperty('marginPercent');
+
+      // delta sub-fields
+      expect(result.delta).toHaveProperty('profitPerUnit');
+      expect(result.delta).toHaveProperty('marginPoints');
+
+      // classification is one of the three allowed values
+      expect(['profitable', 'profitable_reduced_margin', 'unprofitable'])
+        .toContain(result.classification);
+
+      // formulaVersion is a non-empty string
+      expect(typeof result.formulaVersion).toBe('string');
+      expect(result.formulaVersion.length).toBeGreaterThan(0);
     });
   });
 
@@ -314,6 +357,353 @@ describe('formulas.js - Scenario-Specific Calculations', () => {
 
       expect(() => calculateBreakEvenPrice(sampleProduct, 10, 2, 0))
         .toThrow('unitsCharged must be a positive integer');
+    });
+  });
+
+  /**
+   * Task 17.2 — dedicated tests for simulate2x1Promotion()
+   *
+   * Validates: Requirements RF-06, Req-6
+   */
+  describe('simulate2x1Promotion – task 17.2 coverage', () => {
+    it('revenue equals single-unit price, cost equals double unit cost', () => {
+      // For cafe_mediano: price=2500, costBase=1350
+      // Expected operation revenue = 2500, operation cost = 1350×2 = 2700
+      const result = simulate2x1Promotion(sampleProduct, thresholds, classifyRentability);
+
+      expect(result.additionalContext.transactionMetrics.operationRevenue)
+        .toBeCloseTo(2500, 2);
+      expect(result.additionalContext.transactionMetrics.operationCost)
+        .toBeCloseTo(2700, 2);
+      // Confirm units counters match the 2x1 contract
+      expect(result.additionalContext.transactionMetrics.unitsCharged).toBe(1);
+      expect(result.additionalContext.transactionMetrics.unitsDelivered).toBe(2);
+    });
+
+    it('margin equals (revenue − 2×cost) / revenue × 100', () => {
+      // For cafe_mediano: revenue=2500, cost per unit=1350
+      // margin = (2500 − 2700) / 2500 × 100 = −200/2500 × 100 = −8%
+      const result = simulate2x1Promotion(sampleProduct, thresholds, classifyRentability);
+
+      const { operationRevenue, operationCost } =
+        result.additionalContext.transactionMetrics;
+
+      const expectedMargin = ((operationRevenue - operationCost) / operationRevenue) * 100;
+
+      expect(result.scenario.marginPercent).toBeCloseTo(expectedMargin, 4);
+      // Sanity-check the specific value
+      expect(result.scenario.marginPercent).toBeCloseTo(-8, 1);
+    });
+
+    it('Result_Contract contains a classification field with a valid enum value', () => {
+      const validClassifications = ['profitable', 'profitable_reduced_margin', 'unprofitable'];
+
+      const result = simulate2x1Promotion(sampleProduct, thresholds, classifyRentability);
+
+      expect(result).toHaveProperty('classification');
+      expect(validClassifications).toContain(result.classification);
+    });
+
+    it('negative-profit edge case: cost per unit greater than price / 2', () => {
+      // A product whose costBase (900) > price/2 (500/2 = 250) → negative profit
+      const expensiveProduct = {
+        productId: 'expensive',
+        name: 'Expensive Item',
+        price: 500,
+        costInsumos: 600,
+        costEmpaque: 100,
+        costOperativo: 200,
+        commissionPercent: 0,
+        commissionFixed: 0,
+        currency: 'ARS'
+      };
+
+      // costBase = 900, operationCost = 1800, operationRevenue = 500
+      // profit per operation = 500 - 1800 = -1300 → definitely unprofitable
+      const result = simulate2x1Promotion(expensiveProduct, thresholds, classifyRentability);
+
+      expect(result.scenario.profit).toBeLessThan(0);
+      expect(result.classification).toBe('unprofitable');
+    });
+
+    it('zero-cost edge case: 2x1 on a free-to-produce product yields 100% margin', () => {
+      // If costBase = 0 the business never loses money, even giving away two units
+      const zeroCostProduct = {
+        productId: 'zero_cost',
+        name: 'Zero Cost Item',
+        price: 1000,
+        costInsumos: 0,
+        costEmpaque: 0,
+        costOperativo: 0,
+        commissionPercent: 0,
+        commissionFixed: 0,
+        currency: 'ARS'
+      };
+
+      // operationRevenue = 1000, operationCost = 0×2 = 0
+      // margin = (1000 - 0) / 1000 × 100 = 100%  (clamped to 1000 by engine for >1000, here it's exactly 100)
+      const result = simulate2x1Promotion(zeroCostProduct, thresholds, classifyRentability);
+
+      expect(result.scenario.profit).toBeCloseTo(500, 2); // per-unit profit = 1000/2
+      expect(result.scenario.marginPercent).toBeCloseTo(100, 1);
+      expect(result.classification).toBe('profitable');
+    });
+  });
+
+  /**
+   * Task 17.3 — dedicated tests for simulateCombo() and findTargetPrice()
+   *
+   * Validates: Requirements RF-07, Req-7
+   */
+  describe('simulateCombo – task 17.3 coverage', () => {
+    it('combo cost equals sum of (product_cost × quantity) for each item', () => {
+      // cafe_mediano: costTotal = 1350, qty=2 → 2700
+      // medialuna:    costTotal = 500,  qty=3 → 1500
+      // Expected combo_cost = 2700 + 1500 = 4200
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      expect(result.scenario.cost).toBeCloseTo(4200, 1);
+    });
+
+    it('combo revenue equals sum of (product_price × quantity) when discount is 0', () => {
+      // cafe_mediano: 2500×2 = 5000
+      // medialuna:    1200×3 = 3600
+      // combo_revenue = 5000 + 3600 = 8600 (no discount)
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      expect(result.scenario.price).toBeCloseTo(8600, 0);
+    });
+
+    it('combo revenue applies discount to the aggregated total', () => {
+      // Base revenue = 5000 + 3600 = 8600
+      // With 25% discount: 8600 × 0.75 = 6450
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        25,
+        thresholds,
+        classifyRentability
+      );
+
+      expect(result.scenario.price).toBeCloseTo(6450, 0);
+    });
+
+    it('combo profit equals combo_revenue − combo_cost', () => {
+      // combo_revenue = 8600, combo_cost = 4200
+      // combo_profit = 8600 − 4200 = 4400
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      const expectedProfit = result.scenario.price - result.scenario.cost;
+      expect(result.scenario.profit).toBeCloseTo(expectedProfit, 2);
+    });
+
+    it('combo margin equals (combo_profit / combo_revenue) × 100', () => {
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      const expectedMargin = ((result.scenario.price - result.scenario.cost) / result.scenario.price) * 100;
+      // marginPercent is stored rounded to 2 decimal places by createResultContract
+      expect(result.scenario.marginPercent).toBeCloseTo(expectedMargin, 2);
+    });
+
+    it('itemized breakdown lists each product with correct revenue and cost contribution', () => {
+      const result = simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [2, 3],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      const { itemized } = result.additionalContext;
+      expect(itemized).toHaveLength(2);
+
+      // cafe_mediano qty=2: itemized stores per-unit cost
+      const item1 = itemized.find(i => i.productId === 'cafe_mediano');
+      expect(item1).toBeDefined();
+      expect(item1.quantity).toBe(2);
+      expect(item1.revenue).toBeCloseTo(5000, 0);    // 2500 × 2
+      expect(item1.cost).toBeCloseTo(1350, 1);        // per-unit cost stored in itemized
+
+      // medialuna qty=3
+      const item2 = itemized.find(i => i.productId === 'medialuna');
+      expect(item2).toBeDefined();
+      expect(item2.quantity).toBe(3);
+      expect(item2.revenue).toBeCloseTo(3600, 0);     // 1200 × 3
+    });
+
+    it('single-product combo with qty=1 matches a plain margin calculation', () => {
+      // A single-item combo with no discount should behave identically
+      // to a standard margin calculation for that product.
+      const result = simulateCombo(
+        [sampleProduct],
+        [1],
+        0,
+        thresholds,
+        classifyRentability
+      );
+
+      // combo_revenue = 2500, combo_cost = 1350, profit = 1150, margin ≈ 46%
+      expect(result.scenario.price).toBeCloseTo(2500, 0);
+      expect(result.scenario.cost).toBeCloseTo(1350, 1);
+      expect(result.scenario.profit).toBeCloseTo(1150, 0);
+      expect(result.scenario.marginPercent).toBeCloseTo(46, 1);
+    });
+
+    it('throws when quantities array length mismatches products array', () => {
+      expect(() => simulateCombo(
+        [sampleProduct, sampleProduct2],
+        [1],       // only one quantity for two products
+        0,
+        thresholds,
+        classifyRentability
+      )).toThrow('arrays must have the same length');
+    });
+
+    it('throws for combo discount outside 0–100%', () => {
+      expect(() => simulateCombo(
+        [sampleProduct],
+        [1],
+        -5,
+        thresholds,
+        classifyRentability
+      )).toThrow('combo discount must be between 0 and 100%');
+
+      expect(() => simulateCombo(
+        [sampleProduct],
+        [1],
+        110,
+        thresholds,
+        classifyRentability
+      )).toThrow('combo discount must be between 0 and 100%');
+    });
+
+    it('combo with 100% discount yields zero revenue and classifies as unprofitable', () => {
+      // With 100% discount the revenue = 0, which the engine guards against
+      // by clamping margin to -100 and classifying as unprofitable.
+      const result = simulateCombo(
+        [sampleProduct],
+        [1],
+        100,
+        thresholds,
+        classifyRentability
+      );
+
+      expect(result.scenario.price).toBeCloseTo(0, 1);
+      expect(result.classification).toBe('unprofitable');
+    });
+  });
+
+  /**
+   * Task 17.3 — dedicated tests for findTargetPrice()
+   *
+   * Validates: Requirements RF-07, RF-08, Req-7, Req-8
+   */
+  describe('findTargetPrice – task 17.3 coverage', () => {
+    it('required_price at exactly 40% margin equals cost / 0.60', () => {
+      // cafe_mediano: costTotal = 1350
+      // required_price = 1350 / (1 - 0.40) = 1350 / 0.60 = 2250
+      const result = findTargetPrice(sampleProduct, 40, thresholds, classifyRentability);
+
+      expect(result.scenario.price).toBeCloseTo(2250, 2);
+    });
+
+    it('applying the required_price back into the margin formula yields exactly the target', () => {
+      // Round-trip property: calculate price for target → verify margin == target
+      const target = 40;
+      const result = findTargetPrice(sampleProduct, target, thresholds, classifyRentability);
+
+      // scenario.marginPercent is calculated by the engine from the required price
+      expect(result.scenario.marginPercent).toBeCloseTo(target, 4);
+    });
+
+    it('target margin 0% yields required_price equal to cost_total (break-even)', () => {
+      // margin = 0% → price = cost / (1 - 0) = cost
+      // cafe_mediano costTotal = 1350
+      const result = findTargetPrice(sampleProduct, 0, thresholds, classifyRentability);
+
+      expect(result.scenario.price).toBeCloseTo(1350, 2);
+      expect(result.scenario.marginPercent).toBeCloseTo(0, 2);
+    });
+
+    it('target margin 0% is classified as unprofitable (below caution threshold of 20)', () => {
+      const result = findTargetPrice(sampleProduct, 0, thresholds, classifyRentability);
+
+      expect(result.classification).toBe('unprofitable');
+    });
+
+    it('target margin 100% throws the expected error', () => {
+      expect(() => findTargetPrice(sampleProduct, 100, thresholds, classifyRentability))
+        .toThrow('cannot calculate price for 100% margin');
+    });
+
+    it('target margin above 100 also throws an error', () => {
+      expect(() => findTargetPrice(sampleProduct, 101, thresholds, classifyRentability))
+        .toThrow();
+    });
+
+    it('target margin below 0 throws an error', () => {
+      expect(() => findTargetPrice(sampleProduct, -1, thresholds, classifyRentability))
+        .toThrow('target margin must be non-negative');
+    });
+
+    it('required_price is always greater than cost_total for any positive target margin', () => {
+      // For margin > 0: price = cost / (1 - m%) > cost (since divisor < 1)
+      [5, 10, 20, 35, 40, 50, 60, 75].forEach(target => {
+        const result = findTargetPrice(sampleProduct, target, thresholds, classifyRentability);
+        // cost_total = 1350
+        expect(result.scenario.price).toBeGreaterThan(1350);
+      });
+    });
+
+    it('higher target margin requires a higher required_price', () => {
+      // Monotonic: more margin → higher price (for the same cost structure)
+      const result20 = findTargetPrice(sampleProduct, 20, thresholds, classifyRentability);
+      const result40 = findTargetPrice(sampleProduct, 40, thresholds, classifyRentability);
+      const result60 = findTargetPrice(sampleProduct, 60, thresholds, classifyRentability);
+
+      expect(result40.scenario.price).toBeGreaterThan(result20.scenario.price);
+      expect(result60.scenario.price).toBeGreaterThan(result40.scenario.price);
+    });
+
+    it('Result_Contract includes additionalContext with priceIncrease and formulaUsed', () => {
+      const result = findTargetPrice(sampleProduct, 40, thresholds, classifyRentability);
+
+      expect(result).toHaveProperty('additionalContext');
+      expect(result.additionalContext).toHaveProperty('priceIncrease');
+      expect(result.additionalContext).toHaveProperty('formulaUsed');
+      expect(result.additionalContext.formulaUsed).toBe('price = cost ÷ (1 - targetMargin%)');
+    });
+
+    it('when target is below current margin, priceIncrease is negative (price reduction)', () => {
+      // cafe_mediano current margin ≈ 46%. Target = 30% → lower price needed
+      const result = findTargetPrice(sampleProduct, 30, thresholds, classifyRentability);
+
+      // required_price = 1350 / 0.70 ≈ 1928.57 < 2500 (current)
+      expect(result.additionalContext.priceIncrease).toBeLessThan(0);
     });
   });
 

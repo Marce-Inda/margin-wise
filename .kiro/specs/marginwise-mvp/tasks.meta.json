@@ -343,6 +343,85 @@
         "chatSessionId": "sess_10a1c5a3-8f14-4efb-b950-cd24651ac8c2",
         "timestamp": 1797125115988
       }
+    ],
+    "16.1 Create unit tests for `pricingEngine.js`": [
+      {
+        "executionId": "0bf88798-6d46-4c8c-bff7-ffdf7fbe45d3",
+        "chatSessionId": "sess_e92aef76-6647-4d7e-9f2a-56248bbf9136",
+        "timestamp": 1797125681536
+      },
+      {
+        "executionId": "0bf88798-6d46-4c8c-bff7-ffdf7fbe45d3",
+        "chatSessionId": "sess_e92aef76-6647-4d7e-9f2a-56248bbf9136",
+        "timestamp": 1797125753739
+      }
+    ],
+    "16.2 Create unit tests for `formulas.js`": [
+      {
+        "executionId": "703dcfa6-c6ed-4ef7-85d9-ad33d3dc9a83",
+        "chatSessionId": "sess_0188d902-b7c0-4fae-a57c-89822190544e",
+        "timestamp": 1797125867399
+      }
+    ],
+    "17.1 Test `applyDiscount()` in `formulas.js`": [
+      {
+        "executionId": "dcfd33bb-0993-4ab4-bebc-d68175e2d520",
+        "chatSessionId": "sess_29c02e4a-de75-42d2-be2c-f67dde50374f",
+        "timestamp": 1797127001918
+      },
+      {
+        "executionId": "dcfd33bb-0993-4ab4-bebc-d68175e2d520",
+        "chatSessionId": "sess_29c02e4a-de75-42d2-be2c-f67dde50374f",
+        "timestamp": 1797127361632
+      }
+    ],
+    "17.2 Test `simulate2x1Promotion()` in `formulas.js`": [
+      {
+        "executionId": "602567e5-aaae-4bd4-adbb-bb30d02a3d98",
+        "chatSessionId": "sess_d5604e84-d186-4c19-8dc4-4d94441cfe04",
+        "timestamp": 1797127481296
+      },
+      {
+        "executionId": "602567e5-aaae-4bd4-adbb-bb30d02a3d98",
+        "chatSessionId": "sess_d5604e84-d186-4c19-8dc4-4d94441cfe04",
+        "timestamp": 1797127520556
+      }
+    ],
+    "17.3 Test `simulateCombo()` and `findTargetPrice()` in `formulas.js`": [
+      {
+        "executionId": "14efe834-3a10-4f49-bfe6-f8872bdb6ee1",
+        "chatSessionId": "sess_edcefffa-5996-4b05-bf90-06f94a0cb0f9",
+        "timestamp": 1797127549913
+      },
+      {
+        "executionId": "14efe834-3a10-4f49-bfe6-f8872bdb6ee1",
+        "chatSessionId": "sess_edcefffa-5996-4b05-bf90-06f94a0cb0f9",
+        "timestamp": 1797127626004
+      }
+    ],
+    "18.1 Test `validateProduct()` in `validation.js`": [
+      {
+        "executionId": "d7ab70f1-cd84-48da-87a1-393872da61f4",
+        "chatSessionId": "sess_b8f43348-a195-40ed-8a87-2f22eb06dfd3",
+        "timestamp": 1797127652810
+      },
+      {
+        "executionId": "d7ab70f1-cd84-48da-87a1-393872da61f4",
+        "chatSessionId": "sess_b8f43348-a195-40ed-8a87-2f22eb06dfd3",
+        "timestamp": 1797127676702
+      }
+    ],
+    "18.2 Test numeric validators in `validation.js`": [
+      {
+        "executionId": "0a41f69c-3ebb-4e19-8680-93e75fb1a1ee",
+        "chatSessionId": "sess_840d568e-4a68-4967-9878-ac6e2b447a28",
+        "timestamp": 1797127742364
+      },
+      {
+        "executionId": "0a41f69c-3ebb-4e19-8680-93e75fb1a1ee",
+        "chatSessionId": "sess_840d568e-4a68-4967-9878-ac6e2b447a28",
+        "timestamp": 1797128085337
+      }
     ]
   }
 }

@@ -393,129 +393,197 @@ The implementation follows the design and requirements documents, with a focus o
 
 ---
 
-## Phase 5: Testing & Quality (Unit Tests, Integration Tests, E2E)
+## Phase 5: Testing & Quality (Unit Tests, Integration Tests, Accessibility)
 
-### 16. Implement Backend Unit Tests
+### 16. Backend Unit Tests — pricingEngine.js
 
-- [ ] 16.1 Create unit tests for `pricingEngine.js`
-  - Test `calculateCostBase()` with various cost combinations
-  - Test `calculateCommission()` with percent and fixed commission
-  - Test `calculateCostTotal()` with commission combinations
-  - Test `calculateProfit()` with positive and negative margins
-  - Test `calculateMarginPercent()` with normal and edge cases
-  - Test precision: same inputs always produce same outputs (determinism)
-  - Test rounding: intermediate calculations vs. displayed values
+- [x] 16.1 Test `calculateCostBase()` in `pricingEngine.js`
+  - Write tests in `backend/tests/unit/pricingEngine.test.js`
+  - Test: sum of costInsumos + costEmpaque + costOperativo gives correct base cost
+  - Test: zero values for each component individually
+  - Test: all three components non-zero
+  - _Requirements: RNF-01, RF-02_
+
+- [x] 16.2 Test `calculateCommission()` in `pricingEngine.js`
+  - Add tests to `backend/tests/unit/pricingEngine.test.js`
+  - Test: percent-only commission (commissionFixed = 0)
+  - Test: fixed-only commission (commissionPercent = 0)
+  - Test: combined percent + fixed commission
+  - Test: zero commission returns 0
+  - _Requirements: RNF-01, RF-02_
+
+- [x] 16.3 Test `calculateCostTotal()`, `calculateProfit()`, `calculateMarginPercent()` in `pricingEngine.js`
+  - Add tests to `backend/tests/unit/pricingEngine.test.js`
+  - Test: costTotal = costBase + commission
+  - Test: profit = price - costTotal (positive and negative)
+  - Test: marginPercent = (profit / price) * 100 — normal and edge cases
+  - Test: determinism — same inputs always produce same output
   - _Requirements: RNF-01, RF-02, Req-2 AC-4_
 
-- [ ] 16.2 Create unit tests for `formulas.js`
-  - Test `applyDiscount()` with 0%, 50%, 100% discounts
-  - Test `simulate2x1Promotion()` with various product costs
-  - Test `simulateCombo()` with multiple products and quantities
-  - Test `findTargetPrice()` with 40% margin target
-  - Test edge cases: 0% margin, 100% margin (should error)
-  - Test Result_Contract structure matches schema
-  - _Requirements: RF-05, RF-06, RF-07, Req-5, Req-6, Req-7_
+### 17. Backend Unit Tests — formulas.js
 
-- [ ] 16.3 Create unit tests for `validation.js`
-  - Test `validateProduct()` with valid and invalid products
-  - Test `validateDiscount()` with -10%, 0%, 50%, 100%, 150%
-  - Test `validateTargetMargin()` with 0%, 50%, 100%
-  - Test error messages include field name and constraint
-  - Test all validation functions return structured errors
-  - _Requirements: Req-1 AC-3, RF-04, Req-4 AC-3_
+- [x] 17.1 Test `applyDiscount()` in `formulas.js`
+  - Write tests in `backend/tests/unit/formulas.test.js`
+  - Test: 0% discount returns original price
+  - Test: 50% discount halves the price
+  - Test: 100% discount results in 0 price
+  - Test: Result_Contract structure matches schema
+  - _Requirements: RF-05, Req-5_
 
-- [ ] 16.4 Create unit tests for `rentabilityClassifier.js`
-  - Test classification at thresholds: 19%, 20%, 39%, 40%, 41%
-  - Test boundary condition: exactly 40% → "profitable" (not reduced)
-  - Test with custom thresholds
-  - Test error handling for invalid input
+- [x] 17.2 Test `simulate2x1Promotion()` in `formulas.js`
+  - Add tests to `backend/tests/unit/formulas.test.js`
+  - Test: revenue = 1 unit price, cost = 2 unit costs
+  - Test: margin is (revenue - 2*cost) / revenue * 100
+  - Test: Result_Contract includes classification
+  - _Requirements: RF-06, Req-6_
+
+- [x] 17.3 Test `simulateCombo()` and `findTargetPrice()` in `formulas.js`
+  - Add tests to `backend/tests/unit/formulas.test.js`
+  - Test combo: multiple products and quantities sum costs correctly
+  - Test findTargetPrice: price at exactly 40% margin target
+  - Test edge: 0% margin and 100% margin inputs should error or clamp
+  - _Requirements: RF-07, Req-7_
+
+### 18. Backend Unit Tests — validation.js
+
+- [x] 18.1 Test `validateProduct()` in `validation.js`
+  - Write tests in `backend/tests/unit/validation.test.js`
+  - Test: valid product passes without errors
+  - Test: missing required fields (price, name, costInsumos) each return field-level error
+  - Test: negative price fails with field name in error
+  - _Requirements: Req-1 AC-3, RF-04_
+
+- [x] 18.2 Test numeric validators in `validation.js`
+  - Add tests to `backend/tests/unit/validation.test.js`
+  - Test `validateDiscount()`: -10% fails, 0% passes, 50% passes, 100% passes, 150% fails
+  - Test `validateTargetMargin()`: 0%, 50%, 100% each pass; -1% and 101% fail
+  - Test `validateCommissionPercent()` and `validateQuantity()`: boundary values
+  - Test: all error responses include field name and constraint description
+  - _Requirements: Req-5 AC-2, Req-6 AC-3_
+
+### 19. Backend Unit Tests — rentabilityClassifier.js and formatters.js
+
+- [ ] 19.1 Test `classifyRentability()` in `rentabilityClassifier.js`
+  - Write tests in `backend/tests/unit/rentabilityClassifier.test.js`
+  - Test boundary at 40%: exactly 40% → "profitable"
+  - Test boundary at 20%: exactly 20% → "profitable_reduced_margin"
+  - Test: 19% → "unprofitable", 41% → "profitable", 39% → "profitable_reduced_margin"
+  - Test: custom thresholds (e.g., safe=50, caution=25) change classification correctly
   - _Requirements: RF-08, Req-9 AC-1, Req-9 AC-4_
 
-- [ ] 16.5 Create unit tests for `formatters.js`
-  - Test `formatCurrency()` for ARS with various amounts
-  - Test `formatPercent()` for 1, 1.5, 46.789 decimals
-  - Test `createResultContract()` structure and required fields
-  - Test formula version and timestamp included
-  - Test threshold values included in output
-  - _Requirements: RF-03, Req-3 AC-5, RNF-02_
+- [ ] 19.2 Test `formatCurrency()` and `formatPercent()` in `formatters.js`
+  - Write tests in `backend/tests/unit/formatters.test.js`
+  - Test `formatCurrency()`: various ARS amounts, correct decimal/thousands separators
+  - Test `formatPercent()`: 1 → "1.0%", 46.789 → "46.8%", etc.
+  - _Requirements: RF-03, Req-3 AC-5_
 
-### 17. Implement Backend Integration Tests
+- [ ] 19.3 Test `createResultContract()` in `formatters.js`
+  - Add tests to `backend/tests/unit/formatters.test.js`
+  - Test: required fields present (base, scenario, delta, classification, formulaVersion, timestamp, thresholdsUsed)
+  - Test: formulaVersion is a string, timestamp is ISO format
+  - Test: thresholdsUsed matches the values used for classification
+  - _Requirements: RNF-02, Req-3 AC-5_
 
-- [ ] 17.1 Create integration tests for DynamoDB operations
-  - Test `loadProduct()` retrieves correct product
-  - Test `listProducts()` returns all products
-  - Test `createProduct()` stores and retrieves product
-  - Test product validation on create fails appropriately
-  - Test TTL for scenario table (optional)
-  - Use DynamoDB Local for testing
+### 20. Backend Integration Tests — DynamoDB
+
+- [ ] 20.1 Test `loadProduct()` and `listProducts()` in `dynamodbClient.js`
+  - Write tests in `backend/tests/integration/dynamodbClient.test.js`
+  - Use DynamoDB Local or mocked AWS SDK
+  - Test: `loadProduct(id)` returns correct product when it exists
+  - Test: `loadProduct(id)` returns null/throws when product not found
+  - Test: `listProducts()` returns all products; with filter returns subset
   - _Requirements: RF-01, Req-17_
 
-- [ ] 17.2 Create integration tests for Lambda handlers
-  - Test `calculateMarginHandler` end-to-end
-  - Test `simulatePromotionHandler` for 2x1 and combo
-  - Test error handling and status codes
-  - Test response structure matches Result_Contract
-  - Test CloudWatch logging
-  - Use SAM local testing or mocked DynamoDB
-  - _Requirements: Req-14, Req-5, Req-6_
+- [ ] 20.2 Test `createProduct()` in `dynamodbClient.js`
+  - Add tests to `backend/tests/integration/dynamodbClient.test.js`
+  - Test: valid product is stored and can be retrieved
+  - Test: creating a product with duplicate productId returns conflict error
+  - Test: product with invalid data fails validation before storing
+  - _Requirements: RF-01, Req-1 AC-4_
 
-- [ ] 17.3 Create integration tests for Bedrock integration (mocked)
-  - Mock Bedrock API responses
-  - Test `interpretQuery()` parsing and schema validation
-  - Test `explainResult()` response formatting
-  - Test timeout handling (Bedrock unavailable)
-  - Test retry logic with exponential backoff
+### 21. Backend Integration Tests — Lambda Handlers
+
+- [ ] 21.1 Test `calculateMarginHandler` end-to-end
+  - Write tests in `backend/tests/integration/handlers.test.js`
+  - Mock DynamoDB to return a known product
+  - Test: valid input returns Result_Contract with correct structure
+  - Test: invalid discount (e.g., 150%) returns HTTP 400
+  - Test: missing productId returns HTTP 404
+  - _Requirements: RF-02, RF-03, Req-5_
+
+- [ ] 21.2 Test `simulatePromotionHandler` end-to-end
+  - Add tests to `backend/tests/integration/handlers.test.js`
+  - Test: 2x1 promotion returns correct margin and classification
+  - Test: combo with two products returns aggregated result
+  - Test: missing product returns HTTP 404
+  - _Requirements: RF-06, RF-07, Req-6, Req-7_
+
+- [ ] 21.3 Test Bedrock handlers with mocked responses
+  - Write tests in `backend/tests/integration/bedrockIntegration.test.js`
+  - Mock Bedrock API (no real AWS calls)
+  - Test `interpretQuery()`: valid response is parsed and returned
+  - Test: Bedrock timeout returns graceful 503 (not unhandled error)
+  - Test `explainResult()`: response text is returned; Bedrock failure returns 503
   - _Requirements: RF-04, RF-10, Req-15, Req-16_
 
-### 18. Implement Frontend Unit Tests
+### 22. Frontend Unit Tests — formatter.js and api.js
 
-- [ ] 18.1 Create tests for `formatter.js`
-  - Test `formatCurrency()` for various amounts
-  - Test `formatPercent()` for decimal places
-  - Test `formatDelta()` for positive and negative changes
+- [ ] 22.1 Test `formatter.js` on the frontend
+  - Write tests in `frontend/tests/formatter.test.js`
+  - Test `formatCurrency()`: ARS formatting with comma/period localization
+  - Test `formatPercent()`: decimal precision
+  - Test `formatDelta()`: positive and negative values
   - _Requirements: Req-3 AC-5_
 
-- [ ] 18.2 Create tests for `api.js`
-  - Test APIClient initialization
-  - Test request methods return correct endpoints
-  - Test error mapping for 400, 404, 503, 500
-  - Test request ID generation and transmission
-  - Mock fetch API for testing
+- [ ] 22.2 Test `api.js` — APIClient methods and error mapping
+  - Write tests in `frontend/tests/api.test.js`
+  - Mock `fetch` API
+  - Test: `listProducts()` calls correct endpoint and returns parsed response
+  - Test: `calculateMargin()` sends correct payload
+  - Test: HTTP 503 response triggers Bedrock-unavailable error mapping
+  - Test: X-Request-ID header is included in requests
   - _Requirements: Req-13, Req-14, Req-15, Req-16_
 
-- [ ] 18.3 Create tests for `ui.js`
-  - Test `renderProductSelector()` creates correct DOM
-  - Test `renderResults()` displays comparison table
-  - Test `renderClassificationBadge()` with all three classifications
-  - Test `showFormFallback()` reveals fallback form
-  - Test `showError()` links error to field via aria-describedby
-  - Use jsdom or similar for DOM testing
-  - _Requirements: Req-9, Req-10, Req-12_
+### 23. Frontend Unit Tests — ui.js
 
-### 19. Create Accessibility Testing
+- [ ] 23.1 Test product selector and results rendering in `ui.js`
+  - Write tests in `frontend/tests/ui.test.js`
+  - Use jsdom for DOM testing
+  - Test: `renderProductSelector()` creates correct DOM elements with accessible labels
+  - Test: `renderResults()` displays comparison table with all required rows
+  - Test: `renderClassificationBadge()` with "profitable", "profitable_reduced_margin", "unprofitable"
+  - _Requirements: Req-9, Req-10_
 
-- [ ] 19.1 Manual accessibility verification
-  - Test keyboard navigation: Tab through all controls, can reach all elements
-  - Test screen reader: Verify announcements, labels, roles
-  - Test focus indicators: Visible at 2px+ contrast ≥4.5:1
-  - Test color contrast: All text ≥4.5:1 (automated tool: axe, WAVE)
-  - Test zoom: 200% zoom doesn't break layout or cause horizontal scroll
-  - _Requirements: Req-12 AC-1 through AC-10_
+- [ ] 23.2 Test error handling and fallback in `ui.js`
+  - Add tests to `frontend/tests/ui.test.js`
+  - Test: `showFormFallback()` makes fallback form visible
+  - Test: `showError(message, fieldName)` sets aria-describedby correctly
+  - Test: `focusResults()` moves keyboard focus to results container
+  - _Requirements: Req-12 AC-5, Req-12 AC-6, RNF-04_
 
-- [ ] 19.2 Document accessibility testing results
-  - Create accessibility test report
-  - Document any deviations from WCAG AA
-  - Document manual testing procedures
-  - Create checklist for future accessibility reviews
-  - _Requirements: Req-12_
+### 24. Accessibility Testing
+
+- [ ] 24.1 Keyboard navigation accessibility test
+  - Manually verify: Tab key reaches all interactive controls in logical order
+  - Manually verify: Enter/Space activates buttons and form submit
+  - Manually verify: Focus indicator visible on all focused elements
+  - Document any issues found
+  - _Requirements: Req-12 AC-1, Req-12 AC-7_
+
+- [ ] 24.2 Screen reader and color contrast accessibility test
+  - Test with a screen reader (e.g., NVDA, VoiceOver): verify announcements for results (aria-live)
+  - Run automated contrast check (axe or WAVE): all text ≥ 4.5:1
+  - Test 200% zoom: layout intact, no horizontal scroll
+  - Create accessibility test report documenting results and any deviations
+  - _Requirements: Req-12 AC-2 through AC-10_
 
 ---
 
 ## Phase 6: Documentation & Deployment
 
-### 20. Create Project Documentation
+### 25. Create Project Documentation
 
-- [ ] 20.1 Create `README.md` - project root overview
+- [ ] 25.1 Create `README.md` - project root overview
   - Project description and MVP scope
   - Technology stack summary
   - Quick start guide (clone, build, deploy)
@@ -525,7 +593,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Deployment instructions
   - _Requirements: RNF-01_
 
-- [ ] 20.2 Update `backend/README.md` - final backend documentation
+- [ ] 25.2 Update `backend/README.md` - final backend documentation
   - Backend architecture overview
   - Local development: sam local start-api
   - Testing: npm test
@@ -535,7 +603,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Environment variables
   - _Requirements: RNF-01_
 
-- [ ] 20.3 Update `frontend/README.md` - final frontend documentation
+- [ ] 25.3 Update `frontend/README.md` - final frontend documentation
   - Frontend architecture overview
   - Local development setup
   - Testing: npm test
@@ -544,9 +612,9 @@ The implementation follows the design and requirements documents, with a focus o
   - Accessibility testing procedures
   - _Requirements: Req-12, Req-18_
 
-### 21. Create Deployment Guide and Runbook
+### 26. Create Deployment Guide and Runbook
 
-- [ ] 21.1 Create `docs/DEPLOYMENT.md` - step-by-step deployment guide
+- [ ] 26.1 Create `docs/DEPLOYMENT.md` - step-by-step deployment guide
   - Prerequisites: AWS account, SAM CLI, Node.js version
   - Create S3 bucket and CloudFront distribution
   - Deploy backend: sam deploy
@@ -557,7 +625,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Cost estimation
   - _Requirements: RNF-01_
 
-- [ ] 21.2 Create `docs/TROUBLESHOOTING.md` - operational runbook
+- [ ] 26.2 Create `docs/TROUBLESHOOTING.md` - operational runbook
   - Common errors and solutions
   - CloudWatch log inspection
   - DynamoDB query tools
@@ -567,9 +635,9 @@ The implementation follows the design and requirements documents, with a focus o
   - Monitoring and alerting setup
   - _Requirements: RNF-01_
 
-### 22. Final Verification and Launch Preparation
+### 27. Final Verification and Launch Preparation
 
-- [ ] 22.1 End-to-end system test
+- [ ] 27.1 End-to-end system test
   - Verify all Lambda handlers respond correctly
   - Verify DynamoDB connectivity and data persistence
   - Verify Bedrock integration (or graceful degradation)
@@ -579,7 +647,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Ensure all error paths return appropriate responses
   - _Requirements: RF-01 through RF-10, Req-1 through Req-16_
 
-- [ ] 22.2 Performance and cost verification
+- [ ] 27.2 Performance and cost verification
   - Measure Lambda cold start time
   - Measure API response time (excluding Bedrock)
   - Verify DynamoDB on-demand billing
@@ -587,7 +655,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Document performance baseline
   - _Requirements: RNF-03_
 
-- [ ] 22.3 Security and compliance checklist
+- [ ] 27.3 Security and compliance checklist
   - Verify no hardcoded credentials in code
   - Verify IAM roles follow least-privilege principle
   - Verify CORS configuration correct
@@ -595,7 +663,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Verify .env files in .gitignore
   - _Requirements: RNF-01_
 
-- [ ] 22.4 Create launch checklist
+- [ ] 27.4 Create launch checklist
   - All acceptance criteria met
   - All tests passing
   - Documentation complete
@@ -606,6 +674,7 @@ The implementation follows the design and requirements documents, with a focus o
   - Team training completed (if applicable)
   - _Requirements: RF-01 through RF-10_
 
+---
 ---
 
 ## Notes
@@ -621,6 +690,7 @@ The implementation follows the design and requirements documents, with a focus o
 - **Monitoring and Cost**: On-demand DynamoDB and Lambda reduce operational overhead for MVP. Monitor CloudWatch metrics for unexpected costs or performance degradation. Add budget alerts in AWS Billing.
 
 - **Future Enhancements**: Documentation suggests CSV import, sales history, and multi-currency. These are explicitly out of scope for this MVP but are referenced in architecture decisions.
+
 
 ---
 
@@ -686,37 +756,62 @@ The implementation follows the design and requirements documents, with a focus o
     },
     {
       "id": 11,
-      "tasks": ["16.1", "16.2", "16.3", "16.4", "16.5"],
-      "description": "Backend unit tests (after business logic complete)"
+      "tasks": ["16.1", "16.2", "16.3"],
+      "description": "pricingEngine unit tests"
     },
     {
       "id": 12,
       "tasks": ["17.1", "17.2", "17.3"],
-      "description": "Backend integration tests (after handlers complete)"
+      "description": "formulas unit tests"
     },
     {
       "id": 13,
-      "tasks": ["18.1", "18.2", "18.3"],
-      "description": "Frontend unit tests (after UI components complete)"
+      "tasks": ["18.1", "18.2"],
+      "description": "validation unit tests"
     },
     {
       "id": 14,
-      "tasks": ["19.1", "19.2"],
-      "description": "Accessibility testing and documentation"
+      "tasks": ["19.1", "19.2", "19.3"],
+      "description": "rentabilityClassifier and formatters unit tests"
     },
     {
       "id": 15,
-      "tasks": ["20.1", "20.2", "20.3"],
-      "description": "Project documentation"
+      "tasks": ["20.1", "20.2"],
+      "description": "DynamoDB integration tests"
     },
     {
       "id": 16,
-      "tasks": ["21.1", "21.2"],
-      "description": "Deployment guide and runbook"
+      "tasks": ["21.1", "21.2", "21.3"],
+      "description": "Lambda handler and Bedrock integration tests"
     },
     {
       "id": 17,
-      "tasks": ["22.1", "22.2", "22.3", "22.4"],
+      "tasks": ["22.1", "22.2"],
+      "description": "Frontend formatter and api unit tests"
+    },
+    {
+      "id": 18,
+      "tasks": ["23.1", "23.2"],
+      "description": "Frontend UI unit tests"
+    },
+    {
+      "id": 19,
+      "tasks": ["24.1", "24.2"],
+      "description": "Accessibility testing"
+    },
+    {
+      "id": 20,
+      "tasks": ["25.1", "25.2", "25.3"],
+      "description": "Project documentation"
+    },
+    {
+      "id": 21,
+      "tasks": ["26.1", "26.2"],
+      "description": "Deployment guide and runbook"
+    },
+    {
+      "id": 22,
+      "tasks": ["27.1", "27.2", "27.3", "27.4"],
       "description": "Final verification and launch preparation"
     }
   ]
