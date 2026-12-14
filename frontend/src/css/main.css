@@ -143,6 +143,16 @@ main#main-content {
   line-height: var(--line-height-normal);
 }
 
+.hero-editorial .hero-example {
+  max-width: 62ch;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-base);
+}
+
+.hero-example strong {
+  color: var(--text-primary);
+}
+
 .hero-editorial .btn {
   margin-top: var(--space-2);
   max-width: 100%;

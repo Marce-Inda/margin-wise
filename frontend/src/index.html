@@ -69,6 +69,10 @@
       <div class="hero-editorial">
         <h2 id="hero-heading">Antes de vender más, asegurate de ganar más.</h2>
         <p>Probá descuentos, combos y 2x1 antes de publicarlos.</p>
+        <p class="hero-example">
+          Con el catálogo de ejemplo, 30 cafés medianos dejan <strong>$34.500 de ganancia</strong> a precio habitual.
+          Si los vendés en 15 promociones 2×1, <strong>perdés $3.000</strong>.
+        </p>
         <button id="btn-probar-ejemplo" class="btn btn-primary" type="button" hidden>
           Probar con un ejemplo
         </button>
@@ -192,6 +196,7 @@
         <h2 id="heading-consulta" tabindex="-1">
           <span class="step-number" aria-hidden="true">2</span>
           Describí tu escenario
+          <span id="loading-indicator" class="spinner" aria-hidden="true" hidden></span>
         </h2>
 
         <!-- Natural language query form (primary path, requires Bedrock) -->
@@ -248,16 +253,6 @@
               <span class="btn-icon" aria-hidden="true">🔍</span>
               Analizar escenario
             </button>
-
-            <!-- Loading spinner — shown while API call is in-flight -->
-            <span
-              id="loading-indicator"
-              class="spinner"
-              role="status"
-              aria-label="Calculando…"
-              hidden
-              aria-hidden="true"
-            ></span>
           </div>
 
           <!-- Clarification prompt — shown when Bedrock confidence < 80% -->
@@ -412,13 +407,13 @@
                 step="1"
                 value="1"
                 aria-required="true"
-                aria-describedby="ayuda-cantidad-discount error-cantidad-discount"
+                aria-describedby="ayuda-cantidad-discount error-input-cantidad-discount"
               />
               <span id="ayuda-cantidad-discount" class="help-text">
                 Ingresá cuántas unidades querés calcular (mínimo 1).
               </span>
               <p
-                id="error-cantidad-discount"
+                id="error-input-cantidad-discount"
                 class="error-text"
                 role="alert"
                 aria-live="assertive"
@@ -455,13 +450,13 @@
                 step="2"
                 value="2"
                 aria-required="true"
-                aria-describedby="ayuda-cantidad-2x1 error-cantidad-2x1"
+                aria-describedby="ayuda-cantidad-2x1 error-input-cantidad-2x1"
               />
               <span id="ayuda-cantidad-2x1" class="help-text">
                 Debe ser un número par (mínimo 2). Por ejemplo, 2, 4, 6…
               </span>
               <p
-                id="error-cantidad-2x1"
+                id="error-input-cantidad-2x1"
                 class="error-text"
                 role="alert"
                 aria-live="assertive"
@@ -572,13 +567,13 @@
                 step="1"
                 value="1"
                 aria-required="true"
-                aria-describedby="ayuda-cantidad-combo error-cantidad-combo"
+                aria-describedby="ayuda-cantidad-combo error-input-cantidad-combo"
               />
               <span id="ayuda-cantidad-combo" class="help-text">
                 Ingresá cuántos combos querés calcular (mínimo 1).
               </span>
               <p
-                id="error-cantidad-combo"
+                id="error-input-cantidad-combo"
                 class="error-text"
                 role="alert"
                 aria-live="assertive"
@@ -638,13 +633,13 @@
                 step="1"
                 value="1"
                 aria-required="true"
-                aria-describedby="ayuda-cantidad-target-margin error-cantidad-target-margin"
+                aria-describedby="ayuda-cantidad-target-margin error-input-cantidad-target-margin"
               />
               <span id="ayuda-cantidad-target-margin" class="help-text">
                 Ingresá cuántas unidades querés calcular (mínimo 1).
               </span>
               <p
-                id="error-cantidad-target-margin"
+                id="error-input-cantidad-target-margin"
                 class="error-text"
                 role="alert"
                 aria-live="assertive"
@@ -660,6 +655,13 @@
             </button>
           </div>
         </form>
+
+        <div id="resultado-error" class="error-banner" hidden>
+          <p id="resultado-error-mensaje"></p>
+          <button type="button" id="btn-reintentar" class="btn btn-secondary btn-small">
+            Reintentar el cálculo
+          </button>
+        </div>
       </section>
 
       <!-- ============================================================
@@ -869,23 +871,6 @@
           <p id="operacion-comparacion-delta" class="comparison-row" hidden></p>
         </div>
 
-        <!-- Error dentro del bloque de resultados -->
-        <div
-          id="resultado-error"          class="error-banner"
-          role="alert"
-          aria-live="assertive"
-          hidden
-        >
-          <p id="resultado-error-mensaje"></p>
-          <button
-            type="button"
-            id="btn-reintentar"
-            class="btn btn-secondary btn-small"
-            aria-label="Reintentar el cálculo"
-          >
-            Reintentar
-          </button>
-        </div>
       </section>
 
       <!-- ============================================================

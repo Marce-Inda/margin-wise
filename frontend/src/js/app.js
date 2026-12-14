@@ -259,7 +259,7 @@ class MarginWiseApp {
       });
     }
 
-    // ── Retry button inside the results error banner ────────────────────────
+    // ── Retry button inside the simulator error banner ──────────────────────
     const btnReintentar = document.getElementById('btn-reintentar');
     if (btnReintentar) {
       btnReintentar.addEventListener('click', () => {
@@ -575,6 +575,7 @@ class MarginWiseApp {
       return null;
     }
 
+    this.ui.clearError(fieldId);
     return q;
   }
 
