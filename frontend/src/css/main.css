@@ -1206,64 +1206,72 @@ body {
   }
 }
 
-/* Detalle 2x1 y operación completa */
-
+/* Detalle 2x1 y operaciÃ³n completa */
 #section-2x1-details,
-
 #section-operacion-completa {
-
   margin-top: var(--space-3);
-
   border: 1px solid var(--border-color);
-
   border-radius: 8px;
-
   overflow: hidden;
-
   background-color: var(--bg-primary);
-
 }
 
 #section-2x1-details h3,
-
 #section-operacion-completa h3 {
-
   margin: 0;
-
   padding: var(--space-2) var(--space-3);
-
   font-size: var(--font-size-base);
-
   color: var(--text-heading);
-
   background-color: var(--bg-secondary);
-
 }
 
 #section-2x1-details dl,
-
 #section-operacion-completa dl {
-
   display: grid;
-
   grid-template-columns: minmax(0, 1fr) auto;
-
   margin: 0;
-
   padding: 0 var(--space-3);
-
 }
 
 #section-2x1-details dt,
+#section-2x1-details dd,
+#section-operacion-completa dt,
+#section-operacion-completa dd {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-size-sm);
+}
 
 #section-2x1-details dd,
-
-#section-operacion-completa dt,
-
 #section-operacion-completa dd {
+  padding-left: var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
 
+#section-2x1-details dl > :nth-last-child(-n + 2),
+#section-operacion-completa dl > :nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+#section-operacion-completa .total-ganancia,
+#section-operacion-completa dt:last-of-type {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+#operacion-comparacion-delta {
   margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-color);
+  font-size: var(--font-size-sm);
+}
 
-  padding: var(--space-2) 0;
-
+/* El display anterior no debe mostrar secciones ocultas */
+#section-2x1-details[hidden],
+#section-operacion-completa[hidden] {
+  display: none;
 }
