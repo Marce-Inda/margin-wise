@@ -867,3 +867,99 @@ describe('handler — compare_scenarios routing', () => {
     expect(bedrockClient.explainComparison).not.toHaveBeenCalled();
   });
 });
+
+// ── Task 14.2 — calculate_target_price routing tests ──────────────────────
+// Validates: Requirements 5.1, 5.3
+
+describe('handler — calculate_target_price routing', () => {
+  const TARGET_PRICE_BASE = {
+    intent: 'calculate_target_price',
+    productId: 'cafe_mediano',
+    targetMarginPercent: 40,
+    discountPercent: null,
+    quantity: null,
+    scenarios: null,
+    missingFields: [],
+    confidence: 0.95,
+    requiresConfirmation: false
+  };
+
+  const TARGET_PRICE_RESULT = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { requiredPrice: 2250, cost: 1350, profit: 900, marginPercent: 40 },
+    classification: 'profitable',
+    delta: { profitPerUnit: -250, marginPoints: -6 },
+    formulaVersion: '1.0'
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  // 5.1 — Valid targetMarginPercent returns Result_Contract with requiredPrice
+  test('targetMarginPercent 40 returns Result_Contract containing scenario.requiredPrice', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...TARGET_PRICE_BASE, targetMarginPercent: 40 });
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(TARGET_PRICE_RESULT)
+    });
+
+    const res = await handler(makeEvent({ query: 'What price do I need for a 40% margin?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.intent).toBe('calculate_target_price');
+    expect(body.result).toBeDefined();
+    expect(body.result.scenario.requiredPrice).toBeDefined();
+    expect(body.result.scenario.marginPercent).toBe(40);
+    expect(calculateMargin).toHaveBeenCalledTimes(1);
+  });
+
+  // 5.3 — targetMarginPercent: 0 returns HTTP 400 with INVALID_TARGET_MARGIN
+  test('targetMarginPercent 0 returns HTTP 400 with INVALID_TARGET_MARGIN', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...TARGET_PRICE_BASE, targetMarginPercent: 0 });
+
+    const res = await handler(makeEvent({ query: 'Price for 0% margin' }), makeContext());
+
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body);
+    expect(body.code).toBe('INVALID_TARGET_MARGIN');
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+
+  // 5.3 — targetMarginPercent: 101 returns HTTP 400 with INVALID_TARGET_MARGIN
+  test('targetMarginPercent 101 returns HTTP 400 with INVALID_TARGET_MARGIN', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({ ...TARGET_PRICE_BASE, targetMarginPercent: 101 });
+
+    const res = await handler(makeEvent({ query: 'Price for 101% margin' }), makeContext());
+
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body);
+    expect(body.code).toBe('INVALID_TARGET_MARGIN');
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+
+  // 5.1 / 5.3 — missing targetMarginPercent triggers clarification (missingFields check), not an error
+  test('missingFields: ["targetMarginPercent"] returns clarification, not INVALID_TARGET_MARGIN', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue({
+      ...TARGET_PRICE_BASE,
+      targetMarginPercent: null,
+      missingFields: ['targetMarginPercent']
+    });
+
+    const res = await handler(makeEvent({ query: 'What price do I need?' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.clarificationNeeded).toBe(true);
+    expect(typeof body.clarificationQuestion).toBe('string');
+    expect(body.clarificationQuestion.length).toBeGreaterThan(0);
+    expect(calculateMargin).not.toHaveBeenCalled();
+  });
+});
