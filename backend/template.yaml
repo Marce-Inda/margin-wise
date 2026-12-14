@@ -35,7 +35,7 @@ Parameters:
 
   BedrockModelId:
     Type: String
-    Default: anthropic.claude-3-haiku-20240307-v1:0
+    Default: eu.anthropic.claude-haiku-4-5-20251001-v1:0
     Description: Amazon Bedrock model ID for natural language processing
 
   FrontendUrl:
@@ -59,7 +59,7 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: nodejs18.x
+    Runtime: nodejs22.x
     Timeout: 30
     MemorySize: 512
     Environment:
@@ -86,7 +86,7 @@ Resources:
       Description: Shared dependencies for Lambda functions (decimal.js, aws-sdk)
       ContentUri: layer/
       CompatibleRuntimes:
-        - nodejs18.x
+        - nodejs22.x
       RetentionPolicy: Delete
 
   # =========================================================================
@@ -297,7 +297,9 @@ Resources:
                 Action:
                   - bedrock:InvokeModel
                 # Scope to the configured model ARN; region resolved at deploy time
-                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+                Resource:
+                  - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+                  - 'arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
         - PolicyName: DynamoDBReadProductsForBedrock
           PolicyDocument:
             Version: '2012-10-17'
@@ -336,7 +338,6 @@ Resources:
       MethodSettings:
         - ResourcePath: '/*'
           HttpMethod: '*'
-          LoggingLevel: INFO
           MetricsEnabled: true
       Cors:
         AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token,X-Request-ID'"
@@ -384,13 +385,6 @@ Resources:
       Description: Add a new product to the catalog
       Layers:
         - !Ref DependenciesLayer
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            RestApiId: !Ref ApiGateway
-            Path: /api/products
-            Method: POST
 
   # --- calculateMargin: POST /api/scenarios/discount and POST /api/scenarios/target-margin ---
   CalculateMarginFunction:
