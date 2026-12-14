@@ -1036,7 +1036,6 @@ class UIController {
 
     if (spinner) {
       spinner.hidden = !isLoading;
-      spinner.setAttribute('aria-hidden', String(!isLoading));
     }
     if (btnAnalizar) {
       btnAnalizar.disabled = isLoading;
