@@ -470,6 +470,12 @@ class MarginWiseApp {
    * Returns the parsed integer on success, or null if validation failed.
    * Shows an inline error and does NOT throw.
    *
+   * Bug fixed: multiple fields share name="quantity" across hidden/visible
+   * fieldsets; FormData.get('quantity') always returns the first value in DOM
+   * order (the discount field, default 1) regardless of which scenario is
+   * active. We read the value directly from the specific visible input element
+   * instead of relying on FormData key lookup.
+   *
    * @param {FormData} formData
    * @param {string} scenarioType
    * @returns {number|null}
@@ -483,23 +489,75 @@ class MarginWiseApp {
       'target-margin': 'input-cantidad-target-margin',
     };
     const fieldId = fieldMap[scenarioType] || 'input-cantidad-discount';
-    const raw = (formData.get('quantity') || '').trim();
 
-    // Empty value: default to 1 (matches the HTML default value="1")
-    if (raw === '' || raw === null) {
-      return 1;
+    // Read the value from the specific input element for the active scenario.
+    // This avoids the FormData.get('quantity') ambiguity where all quantity
+    // fields share the same name and the browser returns the first one.
+    //
+    // Resolution order:
+    //   1. If the element is present in the DOM, use its current .value directly.
+    //      An empty value from a visible element is an error — never default silently.
+    //   2. If the element is absent AND formData has an explicit 'quantity' entry,
+    //      use that value and validate it normally.
+    //   3. If the element is absent AND formData has no 'quantity' entry at all
+    //      (e.g. a minimal test scaffold that omits the quantity field),
+    //      return 1 without validation — this preserves backward compatibility
+    //      for callers that only test the scenario-type logic, not quantity.
+    const inputEl = document.getElementById(fieldId);
+    if (!inputEl) {
+      const fd_val = formData.get('quantity');
+      if (fd_val === null) {
+        // No DOM element and no FormData entry — silent default for headless callers
+        return 1;
+      }
+      // FormData has an explicit entry: validate it normally below
+      const raw = String(fd_val).trim();
+      if (raw === '') return 1;
+      const q = parseInt(raw, 10);
+      if (isNaN(q) || q < 1) {
+        this.ui.showError('La cantidad debe ser un número entero positivo (mínimo 1).', fieldId);
+        return null;
+      }
+      if (scenarioType === '2x1' && q % 2 !== 0) {
+        this.ui.showError('En 2x1 las unidades entregadas deben ser pares (mínimo 2).', fieldId);
+        return null;
+      }
+      return q;
+    }
+
+    // Element present in DOM: read its value directly (corrects the FormData bug)
+    const raw = inputEl.value.trim();
+
+    // 2x1 minimum is 2; all others minimum is 1.
+    const minValue = scenarioType === '2x1' ? 2 : 1;
+
+    // Empty value is an error — never silently default to 1, as the user may
+    // have intentionally cleared the field (e.g. while testing edge cases).
+    if (raw === '') {
+      this.ui.showError(
+        scenarioType === '2x1'
+          ? 'Ingresá la cantidad de unidades entregadas (mínimo 2, debe ser par).'
+          : 'Ingresá la cantidad de unidades (mínimo 1).',
+        fieldId
+      );
+      return null;
     }
 
     const q = parseInt(raw, 10);
 
-    if (isNaN(q) || q < 1 || String(q) !== raw) {
-      this.ui.showError('La cantidad debe ser un número entero positivo (mínimo 1).', fieldId);
+    if (isNaN(q) || q < minValue || String(q) !== raw) {
+      this.ui.showError(
+        scenarioType === '2x1'
+          ? `La cantidad debe ser un entero par (mínimo 2). Ingresaste: "${raw}".`
+          : `La cantidad debe ser un número entero positivo (mínimo 1). Ingresaste: "${raw}".`,
+        fieldId
+      );
       return null;
     }
 
     if (scenarioType === '2x1' && q % 2 !== 0) {
       this.ui.showError(
-        'En 2x1 las unidades entregadas deben ser pares (mínimo 2).',
+        'En 2x1 las unidades entregadas deben ser pares (mínimo 2). Intentá con 2, 30, etc.',
         fieldId
       );
       return null;
@@ -664,11 +722,35 @@ class MarginWiseApp {
   async _presentResult(result, interpretation = {}) {
     this.currentResult = result;
 
+    // ── Resolve quantity for this result ─────────────────────────────────────
+    // The quantity may come from the interpretation object (NL flow, where Bedrock
+    // extracted it from the query) or from the result itself (backend echoes it).
+    // Falls back to null, which renderOperationTotals treats as "no totals section".
+    const resolvedQuantity =
+      (interpretation.quantity != null ? interpretation.quantity : null) ??
+      (result.quantity != null ? result.quantity : null) ??
+      null;
+
+    // ── Resolve scenario type for the totals section ──────────────────────────
+    // Try interpretation.intent first, then additionalContext.promotionType from result.
+    const resolvedScenarioType = (() => {
+      const intent = interpretation.intent || '';
+      if (intent === 'simulate_two_for_one' || intent === 'simulate_promotion_2x1' ||
+          intent === 'simulate_2x1' ||
+          (result.additionalContext && result.additionalContext.promotionType === '2x1')) {
+        return '2x1';
+      }
+      if (intent === 'simulate_discount') return 'discount';
+      if (intent === 'simulate_combo') return 'combo';
+      if (intent === 'calculate_target_price' || intent === 'simulate_target_margin') return 'target-margin';
+      return 'discount';
+    })();
+
     // ── Store previous scenario for follow-up context (Req 2.5) ─────────────
     this._previousScenario = {
       productId: interpretation.productId || result.productId || this.currentProductId || null,
       discountPercent: interpretation.discountPercent ?? result.discountPercent ?? null,
-      quantity: interpretation.quantity ?? result.quantity ?? null,
+      quantity: resolvedQuantity,
       promotionType: interpretation.promotionType ?? result.promotionType ?? null,
     };
 
@@ -676,6 +758,36 @@ class MarginWiseApp {
     this.ui.renderResults(result);
     this._setLoading(false);
     this.ui.focusResults();
+
+    // ── Operation totals for multi-unit NL scenarios (Req #6) ────────────────
+    // Always call renderOperationTotals so it can hide any stale totals block
+    // from a previous query. The method itself hides the section when quantity
+    // is null or ≤ 1; it shows it only when quantity > 1.
+    // The manual form path already calls renderOperationTotals directly in
+    // handleFormBasedScenario; this covers the NL path so both flows produce
+    // consistent output and no stale totals remain visible between queries.
+    if (typeof this.ui.renderOperationTotals === 'function') {
+      this.ui.renderOperationTotals(result, resolvedQuantity, resolvedScenarioType);
+    }
+
+    // If the backend already returned an explanation alongside the result
+    // (e.g. interpretScenario includes both result and explanation in one
+    // response), use it directly and skip the extra explainResult call.
+    // This avoids a redundant round-trip to Bedrock for the same query.
+    if (interpretation.explanation) {
+      this.ui.renderExplanation({ explanation: interpretation.explanation });
+      this._announce('Resultados del escenario listos.', 'polite');
+      return;
+    }
+
+    // In manual mode there is no backend — do not make a network call to
+    // /api/query/explain. The numeric results are always shown; the explanation
+    // panel simply stays empty.
+    if (this.mode === 'manual') {
+      this.ui.renderExplanation(null);
+      this._announce('Resultados del escenario listos.', 'polite');
+      return;
+    }
 
     // Try to get an AI explanation; degrade silently if Bedrock is unavailable
     let explanationData = null;

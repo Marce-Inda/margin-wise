@@ -14,21 +14,29 @@ La versión publicada en Amplify funciona en **Modo Manual**: todas las simulaci
 
 | Modo | Estado | Qué funciona |
 |------|--------|-------------|
-| **Modo Manual** | 🟢 Operativo (Amplify) | Todas las simulaciones: descuento, 2×1, combo, margen objetivo, totales por cantidad |
+| **Modo Manual** | 🟢 Operativo (Amplify) | Descuento, 2×1, combo, margen objetivo |
 | **Modo AWS** | 🔵 Requiere despliegue | Agrega consulta en lenguaje natural (Bedrock), catálogo en DynamoDB y API Gateway |
+
+> **Nota sobre la versión publicada vs. main local:** la última comprobación pública observó la URL de Amplify en modo manual con `js/local.js` y un formulario sin campo de cantidad. Ese estado es distinto al de `main` local, que usa `js/engine.bundle.js` y `js/manualClient.js` con campos de cantidad por tipo de escenario, y tiene corregido el bug del lector de `FormData`. No hay confirmación de que Amplify esté configurado con conexión automática a GitHub ni de que sirva el estado actual de `main`; para comprobarlo hace falta ejecutar un despliegue autorizado y verificar la URL pública. La verificación rápida de los 30 cafés aplica únicamente a la versión local corregida. Ver [HACKATHON.md](HACKATHON.md) para el detalle del estado por capacidad.
 
 Para el guion de demo con valores exactos verificables, ver [DEMO.md](DEMO.md).
 Para la narrativa del hackatón y la tabla de capacidades, ver [HACKATHON.md](HACKATHON.md).
 
-### Verificación rápida
+### Verificación rápida (versión local corregida)
 
-Sin instalar nada, podés confirmar que la aplicación funciona correctamente con estos pasos:
+Los valores siguientes aplican a la versión local tras los arreglos de este ciclo. Para verificar en Amplify es necesario desplegar primero y confirmar que se sirve la versión actual de `main`.
 
-1. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/)
+1. Levantá el frontend local: `cd frontend && npm run dev` (abre `http://localhost:8000`)
 2. Seleccioná **Café Mediano** en la lista de productos.
 3. Elegí **Promoción 2×1** e ingresá cantidad **30**.
 4. Hacé clic en **Calcular escenario**.
-5. Verificá los resultados: 15 promociones · ARS 37.500 ingresos totales · ARS 40.500 costos totales · **−ARS 3.000 pérdida total** · clasificación **No rentable**.
+5. Verificá: 15 promociones · ARS 37.500 ingresos totales · ARS 40.500 costos totales · **−ARS 3.000 pérdida total** · clasificación **No rentable**.
+
+**Verificación de descuento:**
+
+1. Mismo producto, elegí **Descuento porcentual**, ingresá **20 %**, cantidad **30**.
+2. Hacé clic en **Calcular escenario**.
+3. Verificá: precio pasa de ARS 2.500 a ARS 2.000 · columna Diferencia muestra **−ARS 500** · totales de 30 unidades: **ARS 60.000 ingresos · ARS 40.500 costos · ARS 19.500 ganancia**.
 
 ---
 

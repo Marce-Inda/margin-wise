@@ -99,6 +99,7 @@ function makeMockUi(overrides = {}) {
     renderConfirmationRequest: jest.fn(),
     showLocalFallbackNotice: jest.fn(),
     renderResponseStylePicker: jest.fn(),
+    renderOperationTotals: jest.fn(),
     ...overrides,
   };
 }
@@ -531,5 +532,283 @@ describe('MarginWiseApp.init()', () => {
 
     expect(global.AccessibilityUtils.initializeSkipLink).toHaveBeenCalled();
     expect(app._mockApi.listProducts).toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUITE: Issue #6 — NL flow with quantity: handleScenarioQuery uses the real
+//        handler response format and renders renderOperationTotals
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// The interpretScenario handler returns:
+//   { interpretation: { intent, confidence, clarificationNeeded },
+//     result: Result_Contract,
+//     explanation?: string }
+//
+// When the handler response includes a quantity at the top level (from Bedrock
+// intent extraction), _presentResult must call renderOperationTotals with that
+// quantity so the totals section shows the same values as the manual-form path.
+//
+// Numerical contract for Café Mediano, 20% discount, 30 units:
+//   price=2000, cost=1350, profit=650 per unit
+//   30 units → revenue=60000, cost=40500, ganancia=19500
+
+describe('handleScenarioQuery — #6 NL volume flow: quantity from handler response', () => {
+  /**
+   * Result_Contract for Café Mediano at 20% discount.
+   * price=2500*(1-0.20)=2000, cost=1350, profit=650
+   */
+  function discountResult20() {
+    return {
+      base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: 32.5 },
+      classification: 'profitable_reduced_margin',
+      delta: { profitPerUnit: -500, marginPoints: -13.5 },
+      formulaVersion: '1.0',
+      currency: 'ARS',
+    };
+  }
+
+  /**
+   * This is the shape interpretScenarioHandler returns in production:
+   *   { interpretation: {...}, result: Result_Contract, explanation?: string }
+   *
+   * The frontend reads interpretation.result via _executeIntent (which checks
+   * interpretation.result first), and reads interpretation.quantity from the
+   * top-level of the returned object.
+   *
+   * The handler stores quantity inside the `interpretation` metadata block.
+   * The frontend's _presentResult reads interpretation.quantity (the outer object).
+   * So we put quantity at the top level of the mock response.
+   */
+  function handlerResponse(quantity = 30) {
+    return {
+      // metadata block — mirrors interpretationBlock in the handler
+      interpretation: {
+        intent: 'simulate_discount',
+        confidence: 0.95,
+        clarificationNeeded: false,
+      },
+      // resolved result from calculateMarginHandler
+      result: discountResult20(),
+      // quantity extracted by Bedrock — stored at the response root so the
+      // frontend can access it as interpretation.quantity (the whole response
+      // object is what the frontend receives as "interpretation")
+      quantity,
+      // explanation bundled in the same response (no second Bedrock call needed)
+      explanation: 'El margen bajó de 46 % a 32.5 % con el descuento del 20 %.',
+    };
+  }
+
+  test('_executeIntent uses result embedded in the response without a second API call', async () => {
+    const app = buildApp({
+      interpretScenario: jest.fn().mockResolvedValue(handlerResponse(30)),
+      simulateDiscount: jest.fn(),
+    });
+    await app.loadProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    await app.handleScenarioQuery('20% de descuento al café mediano con 30 unidades');
+
+    // Because interpretation.result is present, simulateDiscount must NOT be called
+    expect(app._mockApi.simulateDiscount).not.toHaveBeenCalled();
+    expect(app._mockUi.renderResults).toHaveBeenCalledWith(discountResult20());
+  });
+
+  test('renderOperationTotals is called with quantity=30 for the NL path', async () => {
+    const app = buildApp({
+      interpretScenario: jest.fn().mockResolvedValue(handlerResponse(30)),
+    });
+    await app.loadProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    await app.handleScenarioQuery('20% de descuento al café mediano con 30 unidades');
+
+    expect(app._mockUi.renderOperationTotals).toHaveBeenCalledWith(
+      discountResult20(),
+      30,
+      'discount'
+    );
+  });
+
+  test('explanation bundled in handler response is used directly — explainResult not called', async () => {
+    const app = buildApp({
+      interpretScenario: jest.fn().mockResolvedValue(handlerResponse(30)),
+    });
+    await app.loadProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    await app.handleScenarioQuery('20% de descuento al café mediano con 30 unidades');
+
+    expect(app._mockApi.explainResult).not.toHaveBeenCalled();
+    expect(app._mockUi.renderExplanation).toHaveBeenCalledWith(
+      expect.objectContaining({ explanation: 'El margen bajó de 46 % a 32.5 % con el descuento del 20 %.' })
+    );
+  });
+
+  test('without bundled explanation and quantity=1, renderOperationTotals is called with quantity=1 (hides block)', async () => {
+    // quantity=1 → renderOperationTotals is called but hides the section
+    // This prevents stale totals from a previous query from remaining visible.
+    const responseNoQuantity = {
+      interpretation: { intent: 'simulate_discount', confidence: 0.95, clarificationNeeded: false },
+      result: discountResult20(),
+      quantity: 1,
+    };
+    const app = buildApp({
+      interpretScenario: jest.fn().mockResolvedValue(responseNoQuantity),
+    });
+    await app.loadProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    await app.handleScenarioQuery('20% de descuento');
+
+    // Called with quantity=1 so renderOperationTotals can hide the block
+    expect(app._mockUi.renderOperationTotals).toHaveBeenCalledWith(
+      discountResult20(),
+      1,
+      'discount'
+    );
+  });
+
+  test('without quantity in response, renderOperationTotals is called with null (hides block)', async () => {
+    const responseNoQuantity = {
+      interpretation: { intent: 'simulate_discount', confidence: 0.95, clarificationNeeded: false },
+      result: discountResult20(),
+      // no quantity field
+    };
+    const app = buildApp({
+      interpretScenario: jest.fn().mockResolvedValue(responseNoQuantity),
+    });
+    await app.loadProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    await app.handleScenarioQuery('20% de descuento');
+
+    // Called with null so renderOperationTotals hides any stale block
+    expect(app._mockUi.renderOperationTotals).toHaveBeenCalledWith(
+      discountResult20(),
+      null,
+      'discount'
+    );
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUITE: Pendiente #2 — Manual mode does not call /api/query/explain
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('_presentResult — manual mode: no call to explainResult', () => {
+  /**
+   * Build an app in MANUAL mode (no APP_CONFIG.apiBaseUrl).
+   */
+  function buildManualApp(apiOverrides = {}, uiOverrides = {}) {
+    const mockApi = makeMockApi(apiOverrides);
+    const mockUi = makeMockUi(uiOverrides);
+
+    const mockManualClient = {
+      listProducts: jest.fn().mockResolvedValue(sampleProducts()),
+      calculateMargin: jest.fn().mockResolvedValue(sampleResult()),
+      simulateDiscount: jest.fn().mockResolvedValue(sampleResult()),
+      simulate2x1: jest.fn().mockResolvedValue(sampleResult()),
+      simulateCombo: jest.fn().mockResolvedValue(sampleResult()),
+      calculateTargetPrice: jest.fn().mockResolvedValue(sampleResult()),
+    };
+
+    global.APIClient = jest.fn(() => mockApi);
+    global.UIController = jest.fn(() => mockUi);
+    global.ManualClient = jest.fn(() => mockManualClient);
+    global.AccessibilityUtils = { initializeSkipLink: jest.fn(), announceToScreenReader: jest.fn() };
+
+    // No apiBaseUrl → manual mode
+    global.window = global.window || {};
+    global.window.APP_CONFIG = {};
+
+    jest.resetModules();
+    const MarginWiseApp = require('../src/js/app.js');
+
+    const app = new MarginWiseApp();
+    app._mockApi = mockApi;
+    app._mockUi = mockUi;
+    app._mockManualClient = mockManualClient;
+    return app;
+  }
+
+  test('app.mode is "manual" when no apiBaseUrl is configured', () => {
+    const app = buildManualApp();
+    expect(app.mode).toBe('manual');
+  });
+
+  test('explainResult is NOT called in manual mode after a form-based scenario', async () => {
+    // The DOM needs quantity fields for _validateQuantity
+    document.body.innerHTML += `
+      <div id="campos-descuento">
+        <input id="input-cantidad-discount" name="quantity" value="1" />
+      </div>
+    `;
+
+    const app = buildManualApp();
+    // Populate the product list from manualClient
+    app.products = sampleProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    const fd = new FormData();
+    fd.append('scenarioType', 'discount');
+    fd.append('discountPercent', '20');
+
+    await app.handleFormBasedScenario(fd);
+
+    expect(app._mockApi.explainResult).not.toHaveBeenCalled();
+  });
+
+  test('explainResult is NOT called in manual mode via _presentResult', async () => {
+    const app = buildManualApp();
+    app.products = sampleProducts();
+    app.currentProductId = 'cafe_mediano';
+
+    await app._presentResult(sampleResult(), {
+      intent: 'simulate_discount',
+      discountPercent: 20,
+    });
+
+    expect(app._mockApi.explainResult).not.toHaveBeenCalled();
+  });
+
+  test('2x1 with 30 units in manual mode uses only local resources', async () => {
+    // Build DOM with 2x1 quantity field
+    document.body.innerHTML += `
+      <div id="campos-2x1">
+        <input id="input-cantidad-2x1" name="quantity" value="30" />
+      </div>
+    `;
+    // Quantity discount field must also exist (for _validateQuantity fallback)
+    if (!document.getElementById('input-cantidad-discount')) {
+      document.body.innerHTML += `
+        <div id="campos-descuento">
+          <input id="input-cantidad-discount" name="quantity" value="1" />
+        </div>
+      `;
+    }
+
+    const app = buildManualApp();
+    app.products = sampleProducts();
+    app.handleProductSelect('cafe_mediano');
+
+    const fd = new FormData();
+    fd.append('scenarioType', '2x1');
+
+    await app.handleFormBasedScenario(fd);
+
+    // Uses ManualClient, not APIClient
+    expect(app._mockManualClient.simulate2x1).toHaveBeenCalledWith('cafe_mediano');
+    // No network calls to explain endpoint
+    expect(app._mockApi.explainResult).not.toHaveBeenCalled();
+    // Results are rendered
+    expect(app._mockUi.renderResults).toHaveBeenCalled();
+    // Totals are rendered for 30 units
+    expect(app._mockUi.renderOperationTotals).toHaveBeenCalledWith(
+      expect.any(Object),
+      30,
+      '2x1'
+    );
   });
 });
