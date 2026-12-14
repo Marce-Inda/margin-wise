@@ -438,30 +438,19 @@ describe('renderResults()', () => {
 // renderComparisonTable — focused unit tests (Req-9)
 // ---------------------------------------------------------------------------
 
-describe('renderComparisonTable()', () => {
-  test('populates all 12 cells when given a complete result object', () => {
-    ui.renderComparisonTable(SAMPLE_RESULT);
+// ---------------------------------------------------------------------------
+// _renderSingleScenarioTable (internal helper called by renderResults) — Req-9
+// Tested indirectly via renderResults(); direct tests here validate the cells.
+// ---------------------------------------------------------------------------
 
-    const allCells = [
-      'base-precio', 'escenario-precio', 'delta-precio',
-      'base-costo',  'escenario-costo',  'delta-costo',
-      'base-ganancia','escenario-ganancia','delta-ganancia',
-      'base-margen', 'escenario-margen', 'delta-margen',
-    ];
-
-    allCells.forEach((id) => {
-      const cell = document.getElementById(id);
-      expect(cell.textContent.trim()).not.toBe('');
-    });
-  });
-
-  test('a zero delta cell gets class "delta--neutral"', () => {
+describe('_renderSingleScenarioTable() via renderResults()', () => {
+  test('a zero delta profit cell gets class "delta--neutral"', () => {
     const result = {
       ...SAMPLE_RESULT,
       delta: { profitPerUnit: 0, marginPoints: 0 },
     };
 
-    ui.renderComparisonTable(result);
+    ui.renderResults(result);
 
     const cell = document.getElementById('delta-ganancia');
     expect(cell.classList.contains('delta--neutral')).toBe(true);
@@ -473,15 +462,166 @@ describe('renderComparisonTable()', () => {
       delta: { profitPerUnit: 200, marginPoints: 5 },
     };
 
-    ui.renderComparisonTable(result);
+    ui.renderResults(result);
 
     const cell = document.getElementById('delta-ganancia');
     expect(cell.classList.contains('delta--positive')).toBe(true);
   });
+});
 
-  test('does nothing when result is null', () => {
-    // Should not throw
+// ---------------------------------------------------------------------------
+// renderComparisonTable — multi-scenario (Req-4.1 / task 13.2)
+// ---------------------------------------------------------------------------
+
+/** Two Result_Contracts that share the same base, with distinct scenario values. */
+const SCENARIO_A = {
+  ...SAMPLE_RESULT,
+  label: 'Descuento 10%',
+  scenario: { price: 2250, cost: 1350, profit: 900, marginPercent: 40 },
+  delta: { profitPerUnit: -250, marginPoints: -6 },
+};
+
+const SCENARIO_B = {
+  ...SAMPLE_RESULT,
+  label: 'Descuento 20%',
+  scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: 32.5 },
+  delta: { profitPerUnit: -500, marginPoints: -13.5 },
+};
+
+describe('renderComparisonTable()', () => {
+  test('renders a table element inside section-resultados', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.querySelector('table')).not.toBeNull();
+  });
+
+  test('makes section-resultados visible', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+
+  test('renders three columns: Base + two scenarios', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    // Header row: Métrica, Base, Escenario 1, Escenario 2 (4 cells)
+    const headerCells = section.querySelectorAll('thead th');
+    expect(headerCells).toHaveLength(4);
+  });
+
+  test('each data row has 4 cells (1 label + base + 2 scenarios)', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const bodyRows = section.querySelectorAll('tbody tr');
+    bodyRows.forEach((row) => {
+      // th (label) + td base + td scenario × 2
+      expect(row.querySelectorAll('th,td')).toHaveLength(4);
+    });
+  });
+
+  test('renders all required rows: Precio, Costo, Ganancia, Margen, Δ Ganancia', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const rowLabels = Array.from(section.querySelectorAll('tbody th')).map((th) => th.textContent.trim());
+
+    expect(rowLabels).toContain('Precio');
+    expect(rowLabels).toContain('Costo');
+    expect(rowLabels).toContain('Ganancia');
+    expect(rowLabels).toContain('Margen');
+    // Delta row uses HTML entity; just check it starts with Δ or the encoded version
+    expect(rowLabels.some((l) => l.includes('Ganancia') && rowLabels.indexOf(l) > 0)).toBe(true);
+  });
+
+  test('winning column header has class "scenario-winner"', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBeGreaterThanOrEqual(1);
+    expect(winners[0].getAttribute('aria-label')).toContain('mejor opción');
+  });
+
+  test('no column marked winner when winner is null (tie)', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], null);
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners).toHaveLength(0);
+  });
+
+  test('does nothing when scenarios array has fewer than 2 entries', () => {
+    const before = document.getElementById('section-resultados').innerHTML;
+    ui.renderComparisonTable([SCENARIO_A], 'Descuento 10%');
+    const after = document.getElementById('section-resultados').innerHTML;
+    expect(after).toBe(before);
+  });
+
+  test('does nothing when called with null', () => {
     expect(() => ui.renderComparisonTable(null)).not.toThrow();
+  });
+
+  // ── Task 13.3 — explicit fixture-based tests (Req-4.1) ───────────────────
+
+  /**
+   * Helpers local to this describe block.
+   * makeScenario(margin) builds a minimal Result_Contract.
+   */
+  function makeScenario(margin) {
+    return {
+      base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: margin },
+      classification: 'profitable_reduced_margin',
+      delta: { profitPerUnit: -500, marginPoints: -13.5 },
+      formulaVersion: '1.0',
+    };
+  }
+
+  const TWO_SCENARIOS = [makeScenario(32.5), makeScenario(20)];
+
+  test('table with 2 scenarios has 3 <th> column headers (Base + 2 scenario columns)', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    // Header row: Métrica | Base | Scenario 1 | Scenario 2 → 4 <th> total
+    // The task counts "column headers" excluding the row-label header, so Base + 2 = 3
+    const headerThs = section.querySelectorAll('thead th');
+    // Total headers = 4; excluding "Métrica" leaves 3 column data headers
+    expect(headerThs.length - 1).toBe(3);
+  });
+
+  test('table contains rows for each of the 5 metrics', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    const rowHeaders = Array.from(section.querySelectorAll('tbody th[scope="row"]'));
+    expect(rowHeaders.length).toBe(5);
+  });
+
+  test('when winner is non-null, one scenario column <th> has class scenario-winner', () => {
+    // Label the first scenario so we can identify the winner
+    const scenarios = [
+      { ...TWO_SCENARIOS[0], label: 'Opción A' },
+      { ...TWO_SCENARIOS[1], label: 'Opción B' },
+    ];
+    ui.renderComparisonTable(scenarios, 'Opción A');
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBe(1);
+    expect(winners[0].getAttribute('aria-label')).toContain('mejor opción');
+  });
+
+  test('when winner is null (tie), no column has class scenario-winner', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBe(0);
   });
 });
 

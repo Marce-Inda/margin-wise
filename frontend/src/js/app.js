@@ -376,6 +376,32 @@ class MarginWiseApp {
         return;
       }
 
+      // ── Compare-scenarios path ───────────────────────────────────────────
+      // Requirement: 4.2
+      if (interpretation.intent === 'compare_scenarios') {
+        this._pendingClarificationQuery = null;
+        this._pendingConfirmationInterpretation = null;
+
+        // Store a lightweight previous-scenario record for follow-up context
+        this._previousScenario = {
+          productId: interpretation.productId || this.currentProductId || null,
+          intent: 'compare_scenarios',
+        };
+
+        this.ui.renderComparisonTable(interpretation.scenarios, interpretation.winner);
+
+        // Show explanation/recommendation separately if present
+        const explanationData = (interpretation.explanation || interpretation.recommendation)
+          ? { explanation: interpretation.explanation, recommendation: interpretation.recommendation }
+          : null;
+        this.ui.renderExplanation(explanationData);
+
+        this._setLoading(false);
+        this.ui.focusResults();
+        this._announce('Comparación de escenarios lista.', 'polite');
+        return;
+      }
+
       // ── Standard result path ─────────────────────────────────────────────
       // Clear clarification state now that we have a clean interpretation
       this._pendingClarificationQuery = null;

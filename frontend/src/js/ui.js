@@ -190,7 +190,7 @@ class UIController {
     // Render sub-components
     this.renderClassificationBadge(result.classification);
     this._renderSummaryCards(result);
-    this.renderComparisonTable(result);
+    this._renderSingleScenarioTable(result);
     this._renderFormulaDetails(result);
     this.renderRentabilityLabels(result);
 
@@ -356,7 +356,7 @@ class UIController {
    *
    * @param {Object} result - Result_Contract
    */
-  renderComparisonTable(result) {
+  _renderSingleScenarioTable(result) {
     if (!result || !result.base || !result.scenario) return;
 
     const { base, scenario, delta, currency = 'ARS' } = result;
@@ -587,6 +587,148 @@ class UIController {
     }
 
     section.hidden = false;
+  }
+
+  // ─── Multi-Scenario Comparison Table ─────────────────────────────────────
+
+  /**
+   * Render a side-by-side comparison table for two or more scenario results.
+   * The first column shows the shared base values; each subsequent column shows
+   * one scenario's values and the profit/margin delta vs. the base.
+   *
+   * The winning scenario column header receives the class `scenario-winner` and
+   * an updated `aria-label` so screen readers announce the best outcome.
+   * A result with `winner: null` means a tie; no column is highlighted.
+   *
+   * @param {Object[]} scenarios - Array of Result_Contracts
+   *   Each element has: { base, scenario, classification, delta, label? }
+   * @param {string|null} winner - Scenario label/type of the winning column, or null for tie
+   *
+   * Requirements: 4.1
+   */
+  renderComparisonTable(scenarios, winner) {
+    if (!this.sectionResultados) return;
+    if (!Array.isArray(scenarios) || scenarios.length < 2) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const currency = (scenarios[0].base && scenarios[0].base.currency) || 'ARS';
+
+    // ── Build column headers ─────────────────────────────────────────────
+    // First column: "Base" values taken from scenarios[0].base
+    // Subsequent columns: each scenario's scenario-side values
+    const baseHeader = `<th scope="col">Base</th>`;
+
+    const scenarioHeaders = scenarios.map((s, i) => {
+      const label = s.label || s.scenarioType || `Escenario ${i + 1}`;
+      const isWinner = winner !== null && (s.label === winner || s.scenarioType === winner || String(i + 1) === String(winner));
+      const cls = `scenario-col${isWinner ? ' scenario-winner' : ''}`;
+      const ariaLabel = isWinner ? `${label} (mejor opción)` : label;
+      return `<th scope="col" class="${this._escapeHtml(cls)}" aria-label="${this._escapeHtml(ariaLabel)}">${this._escapeHtml(label)}</th>`;
+    }).join('');
+
+    // ── Build data rows ──────────────────────────────────────────────────
+    // Base column always shows the first scenario's base values (they share the same base).
+    const base = scenarios[0].base;
+
+    const rows = [
+      {
+        label: 'Precio',
+        baseVal: this._fmt.formatCurrency(base.price, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.price, currency),
+        deltaFn: null, // price delta not shown; row shows scenario price directly
+      },
+      {
+        label: 'Costo',
+        baseVal: this._fmt.formatCurrency(base.cost, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.cost, currency),
+        deltaFn: null,
+      },
+      {
+        label: 'Ganancia',
+        baseVal: this._fmt.formatCurrency(base.profit, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.profit, currency),
+        deltaFn: null,
+      },
+      {
+        label: 'Margen',
+        baseVal: this._fmt.formatPercent(base.marginPercent),
+        scenarioFn: (s) => this._fmt.formatPercent(s.scenario.marginPercent),
+        deltaFn: null,
+      },
+      {
+        label: '&#916; Ganancia',
+        baseVal: '—',
+        scenarioFn: (s) => {
+          const delta = s.delta ? s.delta.profitPerUnit : (s.scenario.profit - base.profit);
+          const { text } = this._fmt.formatDelta(delta);
+          return text;
+        },
+        deltaFn: (s) => {
+          const delta = s.delta ? s.delta.profitPerUnit : (s.scenario.profit - base.profit);
+          return delta;
+        },
+      },
+    ];
+
+    const tbodyRows = rows.map((row) => {
+      const baseTd = `<td>${row.baseVal}</td>`;
+      const scenarioTds = scenarios.map((s, i) => {
+        const isWinner = winner !== null && (s.label === winner || s.scenarioType === winner || String(i + 1) === String(winner));
+        const cls = `scenario-col${isWinner ? ' scenario-winner' : ''}`;
+        const displayVal = row.scenarioFn(s);
+
+        // Add delta sign class to Δ Ganancia cells
+        let extraClass = '';
+        if (row.deltaFn) {
+          const rawDelta = row.deltaFn(s);
+          if (typeof rawDelta === 'number') {
+            extraClass = rawDelta > 0 ? ' delta--positive' : rawDelta < 0 ? ' delta--negative' : ' delta--neutral';
+          }
+        }
+
+        return `<td class="${this._escapeHtml(cls)}${extraClass}">${this._escapeHtml(displayVal)}</td>`;
+      }).join('');
+      return `<tr><th scope="row">${row.label}</th>${baseTd}${scenarioTds}</tr>`;
+    }).join('');
+
+    // ── Assemble the full table ───────────────────────────────────────────
+    const winnerAnnouncement = winner !== null
+      ? `<p class="comparison-winner-announcement" role="status" aria-live="polite">Mejor opción: <strong>${this._escapeHtml(winner)}</strong></p>`
+      : `<p class="comparison-winner-announcement" role="status" aria-live="polite">Los escenarios tienen el mismo resultado.</p>`;
+
+    this.sectionResultados.innerHTML = `
+      <div class="comparison-wrapper">
+        ${winnerAnnouncement}
+        <div class="comparison-table-scroll" tabindex="0" aria-label="Tabla de comparación de escenarios, desplazable">
+          <table class="comparison-table" role="table">
+            <caption>Comparación de escenarios</caption>
+            <thead>
+              <tr>
+                <th scope="col">Métrica</th>
+                ${baseHeader}
+                ${scenarioHeaders}
+              </tr>
+            </thead>
+            <tbody>
+              ${tbodyRows}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    this._announce(
+      winner !== null
+        ? `Comparación lista. Mejor opción: ${winner}.`
+        : 'Comparación lista. Los escenarios tienen el mismo resultado.',
+      'polite'
+    );
   }
 
   // ─── Local Fallback Notice ────────────────────────────────────────────────

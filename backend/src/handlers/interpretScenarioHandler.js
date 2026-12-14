@@ -520,6 +520,88 @@ async function handler(event, context) {
     });
   }
 
+  // ── 7b. calculate_target_price intent ───────────────────────────────────
+  if (interpretation.intent === 'calculate_target_price') {
+    const targetMarginPercent =
+      interpretation.targetMarginPercent !== undefined
+        ? interpretation.targetMarginPercent
+        : interpretation.extractedParameters && interpretation.extractedParameters.targetMarginPercent;
+
+    if (targetMarginPercent === undefined || targetMarginPercent === null ||
+        targetMarginPercent <= 0 || targetMarginPercent > 100) {
+      return response(400, {
+        error: true,
+        code: 'INVALID_TARGET_MARGIN',
+        message: 'targetMarginPercent must be a number between 1 and 100'
+      });
+    }
+
+    const calcBody = {
+      productId: extractedProductId,
+      promotionType: 'target_margin',
+      targetMarginPercent
+    };
+
+    const calcEvent = { body: JSON.stringify(calcBody) };
+    const calcCtx = { awsRequestId: requestId };
+
+    let targetCalcResponse;
+    try {
+      targetCalcResponse = await calculateMargin(calcEvent, calcCtx);
+    } catch (err) {
+      logError(err, 'interpretScenarioHandler', requestId, 'target_price_calculation_failed');
+      return response(500, {
+        error: true,
+        code: 'CALCULATION_ERROR',
+        message: 'An error occurred during target price calculation. Please try again later.'
+      });
+    }
+
+    if (targetCalcResponse.statusCode !== 200) {
+      return response(targetCalcResponse.statusCode, JSON.parse(targetCalcResponse.body));
+    }
+
+    const targetResult = JSON.parse(targetCalcResponse.body);
+
+    // Optionally add Bedrock explanation — failure is non-fatal
+    let targetExplanation = null;
+    try {
+      targetExplanation = await explainResult(bedrockClient, targetResult, {
+        requestId,
+        config,
+        targetPriceContext: { targetMarginPercent }
+      });
+    } catch (err) {
+      logWarn(
+        'interpretScenarioHandler',
+        'explain_target_price_failed',
+        requestId,
+        (err && err.code) || 'EXPLAIN_ERROR'
+      );
+    }
+
+    logInfo('interpretScenarioHandler', 'target_price_complete', requestId, {
+      targetMarginPercent,
+      hasExplanation: targetExplanation !== null
+    });
+
+    const targetResponseBody = {
+      intent: 'calculate_target_price',
+      interpretation: {
+        intent: 'calculate_target_price',
+        confidence: interpretation.confidence,
+        clarificationNeeded: false
+      },
+      result: targetResult
+    };
+
+    if (targetExplanation) {
+      targetResponseBody.explanation = targetExplanation;
+    }
+
+    return response(200, targetResponseBody);
+  }
+
   // ── 7. Legacy intent/confidence check (guards non-v2 Bedrock responses) ──
   // If the response came from an older Bedrock schema that still has
   // clarificationNeeded / no missingFields array, honour it here.
