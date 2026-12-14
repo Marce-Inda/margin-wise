@@ -8,6 +8,8 @@
       content="MarginWise — Simulador de precios y promociones para pequeños negocios. Calculá márgenes, descuentos y promociones antes de publicarlos."
     />
     <title>MarginWise — Simulador de Márgenes</title>
+    <link rel="icon" href="assets/brand/favicon.ico" sizes="16x16 32x32" />
+    <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml" sizes="any" />
 
     <!-- Design tokens must load first so other sheets can inherit variables -->
     <link rel="stylesheet" href="css/variables.css" />
@@ -49,8 +51,7 @@
     <header role="banner">
       <div class="container">
         <h1>
-          <span aria-hidden="true">📊</span>
-          MarginWise
+          <img class="brand-logo" src="assets/brand/logo.svg" alt="MarginWise" width="301" height="64" />
         </h1>
         <p class="header-tagline">
           Simulador de precios y promociones para tu negocio
@@ -65,17 +66,12 @@
       <!-- ============================================================
            HERO EDITORIAL
            ============================================================ -->
-      <div class="hero-editorial" aria-labelledby="hero-heading">
+      <div class="hero-editorial">
         <h2 id="hero-heading">Antes de vender más, asegurate de ganar más.</h2>
         <p>Probá descuentos, combos y 2x1 antes de publicarlos.</p>
-      </div>
-
-      <!-- ============================================================
-           HERO EDITORIAL
-           ============================================================ -->
-      <div class="hero-editorial" aria-labelledby="hero-heading">
-        <h2 id="hero-heading">Antes de vender más, asegurate de ganar más.</h2>
-        <p>Probá descuentos, combos y 2x1 antes de publicarlos.</p>
+        <button id="btn-probar-ejemplo" class="btn btn-primary" type="button" hidden>
+          Probar con un ejemplo
+        </button>
       </div>
 
       <!-- ============================================================
@@ -193,7 +189,7 @@
         id="section-consulta"
         aria-labelledby="heading-consulta"
       >
-        <h2 id="heading-consulta">
+        <h2 id="heading-consulta" tabindex="-1">
           <span class="step-number" aria-hidden="true">2</span>
           Describí tu escenario
         </h2>
