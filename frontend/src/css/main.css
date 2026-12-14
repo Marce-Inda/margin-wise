@@ -1205,3 +1205,65 @@ body {
     background: none;
   }
 }
+
+/* Detalle 2x1 y operación completa */
+
+#section-2x1-details,
+
+#section-operacion-completa {
+
+  margin-top: var(--space-3);
+
+  border: 1px solid var(--border-color);
+
+  border-radius: 8px;
+
+  overflow: hidden;
+
+  background-color: var(--bg-primary);
+
+}
+
+#section-2x1-details h3,
+
+#section-operacion-completa h3 {
+
+  margin: 0;
+
+  padding: var(--space-2) var(--space-3);
+
+  font-size: var(--font-size-base);
+
+  color: var(--text-heading);
+
+  background-color: var(--bg-secondary);
+
+}
+
+#section-2x1-details dl,
+
+#section-operacion-completa dl {
+
+  display: grid;
+
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  margin: 0;
+
+  padding: 0 var(--space-3);
+
+}
+
+#section-2x1-details dt,
+
+#section-2x1-details dd,
+
+#section-operacion-completa dt,
+
+#section-operacion-completa dd {
+
+  margin: 0;
+
+  padding: var(--space-2) 0;
+
+}
