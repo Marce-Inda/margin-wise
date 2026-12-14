@@ -287,29 +287,36 @@ describe('handler', () => {
   });
 
   // ── Req-16: explanation length cap ───────────────────────────────────────
+  // The "detailed" style has a 1000-character limit; use it to test the cap.
 
-  test('truncates explanation longer than 1000 characters to exactly 1000', async () => {
+  test('truncates explanation longer than 1000 characters to exactly 1000 for "detailed" style', async () => {
     const longExplanation = 'x'.repeat(1500);
     bedrockClient.explainResult.mockResolvedValue({
       ...MOCK_EXPLANATION,
       explanation: longExplanation
     });
 
-    const res = await handler(makeEvent({ result: VALID_RESULT_CONTRACT }), makeContext());
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, responseStyle: 'detailed' }),
+      makeContext()
+    );
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.explanation.length).toBe(1000);
     expect(body.explanation.endsWith('…')).toBe(true);
   });
 
-  test('does not truncate explanation of exactly 1000 characters', async () => {
+  test('does not truncate explanation of exactly 1000 characters for "detailed" style', async () => {
     const exactExplanation = 'a'.repeat(1000);
     bedrockClient.explainResult.mockResolvedValue({
       ...MOCK_EXPLANATION,
       explanation: exactExplanation
     });
 
-    const res = await handler(makeEvent({ result: VALID_RESULT_CONTRACT }), makeContext());
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, responseStyle: 'detailed' }),
+      makeContext()
+    );
     const body = JSON.parse(res.body);
     expect(body.explanation).toBe(exactExplanation);
     expect(body.explanation.length).toBe(1000);
@@ -335,6 +342,180 @@ describe('handler', () => {
       expect.anything(),
       VALID_RESULT_CONTRACT,
       expect.objectContaining({ requestId: 'my-request-123' })
+    );
+  });
+});
+
+// ── Task 8.3 — Response style truncation & defaults ───────────────────────
+// Validates: Requirements 3.3, 3.6
+
+describe('handler — responseStyle limits (task 8.3)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue({});
+  });
+
+  test('truncates explanation to 150 characters when responseStyle is "short"', async () => {
+    // Return an explanation that exceeds the short limit
+    bedrockClient.explainResult.mockResolvedValue({
+      ...MOCK_EXPLANATION,
+      explanation: 'x'.repeat(300)
+    });
+
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, responseStyle: 'short' }),
+      makeContext()
+    );
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.explanation.length).toBe(150);
+    expect(body.explanation.endsWith('…')).toBe(true);
+  });
+
+  test('uses "business" style (500-char limit) when neither responseStyle nor tone is provided', async () => {
+    // 600 chars — exceeds business limit (500) but stays under detailed (1000)
+    bedrockClient.explainResult.mockResolvedValue({
+      ...MOCK_EXPLANATION,
+      explanation: 'b'.repeat(600)
+    });
+
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT }),
+      makeContext()
+    );
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.explanation.length).toBe(500);
+    expect(body.explanation.endsWith('…')).toBe(true);
+  });
+
+  test('passes responseStyle "business" to explainResult when no style is given', async () => {
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+
+    await handler(makeEvent({ result: VALID_RESULT_CONTRACT }), makeContext());
+
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ responseStyle: 'business' })
+    );
+  });
+
+  test('legacy tone "professional" maps to responseStyle "business" (500-char limit)', async () => {
+    bedrockClient.explainResult.mockResolvedValue({
+      ...MOCK_EXPLANATION,
+      explanation: 'p'.repeat(600)
+    });
+
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, tone: 'professional' }),
+      makeContext()
+    );
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    // business limit is 500
+    expect(body.explanation.length).toBe(500);
+
+    // Confirm the style forwarded to explainResult
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ responseStyle: 'business' })
+    );
+  });
+
+  test('legacy tone "casual" maps to responseStyle "beginner" (500-char limit)', async () => {
+    bedrockClient.explainResult.mockResolvedValue({
+      ...MOCK_EXPLANATION,
+      explanation: 'c'.repeat(600)
+    });
+
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, tone: 'casual' }),
+      makeContext()
+    );
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    // beginner limit is 500
+    expect(body.explanation.length).toBe(500);
+
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ responseStyle: 'beginner' })
+    );
+  });
+});
+
+// ── Task 8.4 — Enriched context forwarding ────────────────────────────────
+// Validates: Requirements 3.4, 3.5, 5.2
+
+describe('handler — enriched context forwarding (task 8.4)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue({});
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+  });
+
+  test('forwards promotionContext with promotionType "two_for_one" to explainResult', async () => {
+    const promotionContext = { promotionType: 'two_for_one', quantity: 2 };
+
+    await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, promotionContext }),
+      makeContext()
+    );
+
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ promotionContext })
+    );
+  });
+
+  test('forwards targetPriceContext with requiredPrice to explainResult', async () => {
+    const targetPriceContext = { requiredPrice: 1800, currency: 'ARS' };
+
+    await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT, targetPriceContext }),
+      makeContext()
+    );
+
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ targetPriceContext })
+    );
+  });
+
+  test('succeeds without error when promotionContext is absent', async () => {
+    // No promotionContext in the request body
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT }),
+      makeContext()
+    );
+
+    expect(res.statusCode).toBe(200);
+
+    // explainResult should still be called, with promotionContext null
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ promotionContext: null })
+    );
+  });
+
+  test('succeeds without error when targetPriceContext is absent', async () => {
+    const res = await handler(
+      makeEvent({ result: VALID_RESULT_CONTRACT }),
+      makeContext()
+    );
+
+    expect(res.statusCode).toBe(200);
+
+    expect(bedrockClient.explainResult).toHaveBeenCalledWith(
+      expect.anything(),
+      VALID_RESULT_CONTRACT,
+      expect.objectContaining({ targetPriceContext: null })
     );
   });
 });

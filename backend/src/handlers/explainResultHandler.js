@@ -26,11 +26,14 @@ const { initializeBedrockClient, explainResult } = require('../lib/bedrockClient
 const { validateResultContract } = require('../lib/formatters');
 const { logError, logInfo } = require('../lib/errorHandler');
 
-/** Maximum length for the explanation text (Req-16). */
-const MAX_EXPLANATION_LENGTH = 1000;
-
-/** Accepted tone values. */
+/** Accepted tone values (kept for backward compat). */
 const ALLOWED_TONES = ['professional', 'casual'];
+
+/** Accepted responseStyle values. */
+const ALLOWED_STYLES = ['short', 'beginner', 'detailed', 'business'];
+
+/** Per-style character limits (Req-16, Req 3.3). */
+const STYLE_LIMITS = { short: 150, beginner: 500, detailed: 1000, business: 500 };
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -53,12 +56,13 @@ function response(statusCode, body) {
 }
 
 /**
- * Parse the request body and extract result + tone.
+ * Parse the request body and extract result, tone, responseStyle,
+ * promotionContext, and targetPriceContext.
  *
- * Returns `{ result, tone }` on success, or `{ error, code, message }` on failure.
+ * Returns the parsed fields on success, or `{ error, code, message }` on failure.
  *
  * @param {object} event - Lambda event
- * @returns {{ result?: object, tone?: string, error?: string, code?: string, message?: string }}
+ * @returns {{ result?: object, tone?: string, responseStyle?: string|null, promotionContext?: object|null, targetPriceContext?: object|null, error?: boolean, code?: string, message?: string }}
  */
 function parseBody(event) {
   if (!event.body) {
@@ -80,7 +84,7 @@ function parseBody(event) {
     };
   }
 
-  // Validate tone — default to "professional" if absent or invalid
+  // Validate tone — default to "professional" if absent or invalid (kept for backward compat)
   let tone = 'professional';
   if (body.tone !== undefined) {
     if (!ALLOWED_TONES.includes(body.tone)) {
@@ -93,7 +97,31 @@ function parseBody(event) {
     tone = body.tone;
   }
 
-  return { result: body.result, tone };
+  // Validate responseStyle if provided
+  let responseStyle = null;
+  if (body.responseStyle !== undefined) {
+    if (!ALLOWED_STYLES.includes(body.responseStyle)) {
+      return {
+        error: true,
+        code: 'INVALID_RESPONSE_STYLE',
+        message: `responseStyle must be one of: ${ALLOWED_STYLES.join(', ')}`
+      };
+    }
+    responseStyle = body.responseStyle;
+  }
+
+  // promotionContext and targetPriceContext are optional objects; pass through as-is
+  const promotionContext =
+    body.promotionContext && typeof body.promotionContext === 'object' && !Array.isArray(body.promotionContext)
+      ? body.promotionContext
+      : null;
+
+  const targetPriceContext =
+    body.targetPriceContext && typeof body.targetPriceContext === 'object' && !Array.isArray(body.targetPriceContext)
+      ? body.targetPriceContext
+      : null;
+
+  return { result: body.result, tone, responseStyle, promotionContext, targetPriceContext };
 }
 
 /**
@@ -132,7 +160,10 @@ async function handler(event, context) {
     });
   }
 
-  const { result, tone } = parsed;
+  const { result, tone, responseStyle, promotionContext, targetPriceContext } = parsed;
+
+  // Map legacy tone to responseStyle; responseStyle takes precedence if supplied (Req 3.6)
+  const effectiveStyle = responseStyle || (tone === 'casual' ? 'beginner' : 'business');
 
   // ── 2. Validate Result_Contract structure ─────────────────────────────────
   const { valid, errors: contractErrors } = validateResultContract(result);
@@ -171,7 +202,7 @@ async function handler(event, context) {
   // ── 5. Call explainResult ─────────────────────────────────────────────────
   let explanation;
   try {
-    explanation = await explainResult(bedrockClient, result, { tone, requestId, config });
+    explanation = await explainResult(bedrockClient, result, { tone, responseStyle: effectiveStyle, promotionContext, targetPriceContext, requestId, config });
   } catch (err) {
     logError(err, 'explainResultHandler', requestId, 'explain_result_failed');
 
@@ -181,8 +212,9 @@ async function handler(event, context) {
     });
   }
 
-  // ── 6. Enforce explanation length cap (Req-16) ────────────────────────────
-  const truncatedExplanation = truncate(explanation.explanation, MAX_EXPLANATION_LENGTH);
+  // ── 6. Apply per-style character truncation (Req 3.3) ────────────────────
+  const styleLimit = STYLE_LIMITS[effectiveStyle] || 500;
+  const truncatedExplanation = truncate(explanation.explanation, styleLimit);
 
   logInfo('explainResultHandler', 'request_complete', requestId, {
     truncated: truncatedExplanation.length < explanation.explanation.length

@@ -511,7 +511,14 @@ async function interpretQuery(client, query, options = {}) {
  * @throws {Error} With appropriate error code if Bedrock fails
  */
 async function explainResult(client, result, options = {}) {
-  const { tone = 'professional', requestId = 'unknown', config = {} } = options;
+  const {
+    tone = 'professional',       // kept for backward compat
+    responseStyle = null,        // new: 'short'|'beginner'|'detailed'|'business'
+    promotionContext = null,      // new: for 2x1 explanations
+    targetPriceContext = null,    // new: for target-price explanations
+    requestId = 'unknown',
+    config = {}
+  } = options;
 
   // Validate input
   if (!result || typeof result !== 'object') {
@@ -542,7 +549,17 @@ async function explainResult(client, result, options = {}) {
   // Current prompt version: see PROMPT_VERSION in prompts.js.
   const systemPrompt = EXPLAIN_RESULT_SYSTEM_PROMPT;
 
-  const userMessage = `Please explain this pricing simulation result:\n\n${JSON.stringify(result, null, 2)}`;
+  let userMessage = `Please explain this pricing simulation result:\n\n${JSON.stringify(result, null, 2)}`;
+
+  if (responseStyle) {
+    userMessage += `\n\nResponse style: ${responseStyle}`;
+  }
+  if (promotionContext) {
+    userMessage += `\n\nPromotion context: ${JSON.stringify(promotionContext, null, 2)}`;
+  }
+  if (targetPriceContext) {
+    userMessage += `\n\nTarget price context: ${JSON.stringify(targetPriceContext, null, 2)}`;
+  }
 
   try {
     // Call Bedrock with retry logic

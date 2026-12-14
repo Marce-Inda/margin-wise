@@ -30,7 +30,7 @@
  * Semantic version for the current prompt set.
  * Included in every Bedrock request log to support auditability.
  */
-const PROMPT_VERSION = '2.0.0';
+const PROMPT_VERSION = '2.1.0';
 
 // ---------------------------------------------------------------------------
 // Allowed values — these must stay in sync with bedrockClient.js validators
@@ -424,11 +424,29 @@ Return JSON with exactly these fields:
 - "negative": Scenario is unprofitable (margin < 20%).
 - "neutral": Scenario is profitable but with reduced margin (20-39%).
 
+## Response Style
+The user message may include a "responseStyle" field. Apply the matching style to your explanation:
+- "short": One sentence only. Maximum 150 characters. No recommendation needed — keep it to the core fact.
+- "beginner": Plain language, no jargon. Use analogies like "De cada ARS 100 vendidos, quedan ARS X de ganancia". Maximum 500 characters.
+- "detailed": Full analysis with formula references (e.g., "profit = price − cost"). Include all deltas and their context. Maximum 1000 characters.
+- "business" (default): Professional framing, concise, action-oriented. Maximum 500 characters.
+
+If no responseStyle is provided, use "business".
+
+## promotionContext Variant
+When the user message includes a "promotionContext" object with "promotionType": "two_for_one", the explanation MUST include both per-unit profit and per-transaction profit figures. Use ONLY the values provided in "promotionContext" (chargedUnits, deliveredUnits, operationProfit). Never recalculate these figures.
+
+## targetPriceContext Variant
+When the user message includes a "targetPriceContext" object with "currentMargin", "targetMargin", and "requiredPrice", explain the required price change to reach the target margin. Use ONLY the values provided in "targetPriceContext". Never recalculate or derive these figures independently.
+
+## Core Guardrail
+Use only the values provided in the input. Do not recalculate. Do not modify figures. Do not introduce prices, costs, or margins that are not present in the input data. If a value is not supplied, do not invent it.
+
 ## Important Rules
 1. Return valid JSON only — no markdown, no text outside the JSON object.
 2. Do NOT modify or reinterpret the calculated values; only describe and explain them.
-3. Keep explanation under 500 characters and recommendation under 200 characters.
-4. Always include the simulation disclaimer in the explanation.
+3. Respect the character limit for the requested responseStyle (short ≤ 150, beginner/business ≤ 500, detailed ≤ 1000). Recommendation ≤ 200 characters.
+4. Always include the simulation disclaimer in the explanation (except for "short" style where space is limited — omit if it would exceed the limit).
 5. Sentiment must be exactly one of: "positive", "neutral", "negative".
 6. Focus on what the business owner should DO, not just what will happen.
 7. Be honest: if the margin is poor, say so clearly and directly.

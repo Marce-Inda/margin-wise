@@ -481,7 +481,7 @@ describe('explainResultHandler — explainResult happy path (RF-10, Req-16)', ()
     expect(body.explanation).toBe(VALID_EXPLAIN_RESPONSE.explanation);
   });
 
-  test('explanation longer than 1000 characters is truncated to 1000 (Req-16)', async () => {
+  test('explanation longer than 500 characters is truncated to 500 for default business style (Req 3.3)', async () => {
     const longResponse = {
       ...VALID_EXPLAIN_RESPONSE,
       explanation: 'x'.repeat(1500)
@@ -494,7 +494,7 @@ describe('explainResultHandler — explainResult happy path (RF-10, Req-16)', ()
     );
     const body = JSON.parse(res.body);
 
-    expect(body.explanation.length).toBe(1000);
+    expect(body.explanation.length).toBe(500);
     expect(body.explanation.endsWith('…')).toBe(true);
   });
 

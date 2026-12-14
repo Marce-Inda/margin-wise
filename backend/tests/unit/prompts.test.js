@@ -17,8 +17,8 @@ const {
 } = require('../../src/lib/prompts');
 
 describe('PROMPT_VERSION', () => {
-  test('is 2.0.0', () => {
-    expect(PROMPT_VERSION).toBe('2.0.0');
+  test('is 2.1.0', () => {
+    expect(PROMPT_VERSION).toBe('2.1.0');
   });
 });
 
