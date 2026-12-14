@@ -13,6 +13,8 @@
 
 /* global APIClient, UIController, AccessibilityUtils */
 
+const EXAMPLE_PRODUCT_ID = 'cafe_mediano';
+
 class MarginWiseApp {
   constructor() {
     // Collaborators injected from globals (set in their respective script files)
@@ -158,6 +160,10 @@ class MarginWiseApp {
       }
 
       this.ui.renderProductSelector(this.products);
+      const exampleButton = document.getElementById('btn-probar-ejemplo');
+      if (exampleButton) {
+        exampleButton.hidden = !this.products.some((product) => product.productId === EXAMPLE_PRODUCT_ID);
+      }
       this._announce(`${this.products.length} productos disponibles.`, 'polite');
     } catch (err) {
       console.error('[app] loadProducts failed:', err);
@@ -204,6 +210,12 @@ class MarginWiseApp {
       if (e.target.name === 'response-style') {
         this._responseStyle = e.target.value;
       }
+    });
+
+    document.getElementById('btn-probar-ejemplo')?.addEventListener('click', () => {
+      const exampleRadio = document.querySelector(`input[name="productId"][value="${EXAMPLE_PRODUCT_ID}"]`);
+      exampleRadio?.click();
+      document.getElementById('heading-consulta')?.focus();
     });
 
     // ── Natural language query form ─────────────────────────────────────────

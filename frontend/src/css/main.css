@@ -73,20 +73,11 @@ header[role="banner"] .container {
   flex-wrap: wrap;
 }
 
-header[role="banner"] h1 {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--line-height-tight);
-  color: var(--text-heading);
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-@media (min-width: 768px) {
-  header[role="banner"] h1 {
-    font-size: var(--font-size-2xl);
-  }
+.brand-logo {
+  display: block;
+  width: clamp(10rem, 24vw, 13rem);
+  max-width: 100%;
+  height: auto;
 }
 
 .header-tagline {
@@ -150,6 +141,12 @@ main#main-content {
   font-size: var(--font-size-lg);
   color: var(--text-secondary);
   line-height: var(--line-height-normal);
+}
+
+.hero-editorial .btn {
+  margin-top: var(--space-2);
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* On single-column layout */
