@@ -38,6 +38,9 @@ class MarginWiseApp {
     // the user to answer a clarification question.
     this._pendingClarificationQuery = null;
 
+    // Explanation response style — updated by the response-style picker (Req 3.1).
+    this._responseStyle = 'business';
+
     // Always instantiate ManualClient so the 503 fallback is available in AWS mode too
     this.manualClient = new ManualClient();
 
@@ -59,6 +62,10 @@ class MarginWiseApp {
     if (typeof AccessibilityUtils !== 'undefined') {
       AccessibilityUtils.initializeSkipLink();
     }
+
+    // Render the response-style picker before wiring listeners so the radio
+    // buttons exist in the DOM when _attachEventListeners() runs (Req 3.1).
+    this.ui.renderResponseStylePicker();
 
     // Wire all interactions before the first API call so the page is never
     // in an unresponsive state.
@@ -192,6 +199,10 @@ class MarginWiseApp {
       // Scenario type toggle inside the manual form
       if (e.target.name === 'scenarioType') {
         this._handleScenarioTypeChange(e.target.value);
+      }
+      // Response style selector (Req 3.1)
+      if (e.target.name === 'response-style') {
+        this._responseStyle = e.target.value;
       }
     });
 
@@ -643,7 +654,7 @@ class MarginWiseApp {
     // Try to get an AI explanation; degrade silently if Bedrock is unavailable
     let explanationData = null;
     try {
-      const explanationResponse = await this.apiClient.explainResult(result);
+      const explanationResponse = await this.apiClient.explainResult(result, this._responseStyle);
       if (explanationResponse && explanationResponse.explanation) {
         explanationData = explanationResponse;
       }

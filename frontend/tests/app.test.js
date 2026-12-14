@@ -98,6 +98,7 @@ function makeMockUi(overrides = {}) {
     renderClarificationQuestion: jest.fn(),
     renderConfirmationRequest: jest.fn(),
     showLocalFallbackNotice: jest.fn(),
+    renderResponseStylePicker: jest.fn(),
     ...overrides,
   };
 }

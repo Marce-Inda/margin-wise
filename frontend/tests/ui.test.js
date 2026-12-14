@@ -793,3 +793,40 @@ describe('renderConfirmationRequest()', () => {
     expect(values).toContain('cafe_mediano');
   });
 });
+
+// ---------------------------------------------------------------------------
+// renderResponseStylePicker — Req-3.1
+// ---------------------------------------------------------------------------
+
+describe('renderResponseStylePicker()', () => {
+  test('renders all four style radio buttons', () => {
+    ui.renderResponseStylePicker();
+
+    expect(document.querySelector('input[type="radio"][value="business"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="short"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="beginner"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="detailed"]')).not.toBeNull();
+  });
+
+  test('"business" radio is checked by default', () => {
+    ui.renderResponseStylePicker();
+
+    const businessRadio = document.querySelector('input[type="radio"][value="business"]');
+    expect(businessRadio.checked).toBe(true);
+  });
+
+  test('a <fieldset> element is present', () => {
+    ui.renderResponseStylePicker();
+
+    const fieldset = document.querySelector('fieldset.response-style-picker');
+    expect(fieldset).not.toBeNull();
+  });
+
+  test('a <legend> element is present for accessible group label', () => {
+    ui.renderResponseStylePicker();
+
+    const legend = document.querySelector('fieldset.response-style-picker legend');
+    expect(legend).not.toBeNull();
+    expect(legend.textContent.trim()).not.toBe('');
+  });
+});

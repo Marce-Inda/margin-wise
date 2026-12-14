@@ -332,11 +332,11 @@ class APIClient {
    * degrade gracefully and display only the numeric results.
    *
    * @param {Object} result - Result_Contract
-   * @param {string} [tone='professional'] - 'professional' | 'casual'
+   * @param {string} [responseStyle='business'] - 'business' | 'short' | 'beginner' | 'detailed'
    * @returns {Promise<Object>} { explanation: string }
    */
-  async explainResult(result, tone = 'professional') {
-    return this._request('/api/query/explain', 'POST', { result, tone });
+  async explainResult(result, responseStyle = 'business') {
+    return this._request('/api/query/explain', 'POST', { result, responseStyle });
   }
 
   // ─── Utility ─────────────────────────────────────────────────────────────

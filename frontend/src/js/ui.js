@@ -882,6 +882,70 @@ class UIController {
     }, 50);
   }
 
+  // ─── Response Style Picker ───────────────────────────────────────────────
+
+  /**
+   * Render a fieldset of radio buttons that lets the user pick an explanation style.
+   * Injects the picker into #response-style-container when present; otherwise
+   * appends it after #section-resultados so the page always has a usable location.
+   *
+   * Styles:
+   *   business  — Profesional (default)
+   *   short     — Resumen
+   *   beginner  — Principiante
+   *   detailed  — Detallado
+   *
+   * Requirement: 3.1
+   */
+  renderResponseStylePicker() {
+    const styles = [
+      { value: 'business', label: 'Profesional', checked: true },
+      { value: 'short',    label: 'Resumen',      checked: false },
+      { value: 'beginner', label: 'Principiante', checked: false },
+      { value: 'detailed', label: 'Detallado',    checked: false },
+    ];
+
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'response-style-picker';
+
+    const legend = document.createElement('legend');
+    legend.textContent = 'Estilo de explicación';
+    fieldset.appendChild(legend);
+
+    styles.forEach(({ value, label, checked }) => {
+      const labelEl = document.createElement('label');
+      labelEl.className = 'radio-label';
+
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'response-style';
+      input.value = value;
+      if (checked) input.checked = true;
+
+      const spanEl = document.createElement('span');
+      spanEl.className = 'radio-text';
+      spanEl.textContent = label;
+
+      labelEl.appendChild(input);
+      labelEl.appendChild(spanEl);
+      fieldset.appendChild(labelEl);
+    });
+
+    // Prefer the dedicated container; fall back to appending after results section.
+    const container = document.getElementById('response-style-container');
+    if (container) {
+      container.innerHTML = '';
+      container.appendChild(fieldset);
+    } else {
+      const resultados = document.getElementById('section-resultados');
+      if (resultados && resultados.parentNode) {
+        resultados.parentNode.insertBefore(fieldset, resultados);
+      } else {
+        document.body.appendChild(fieldset);
+      }
+    }
+  }
+
   // ─── Clarification UI ────────────────────────────────────────────────────
 
   /**
