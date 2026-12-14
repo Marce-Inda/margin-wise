@@ -256,6 +256,7 @@ function getConfig() {
 }
 
 module.exports = {
+  getConfig,
   loadEnvironment,
   validateEnvironment,
   getEnvVar,

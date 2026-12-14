@@ -108,7 +108,7 @@ async function callBedrock(client, modelId, systemPrompt, userMessage, requestId
 
       // Prepare message for Bedrock Claude model (using Messages API format)
       const messagePayload = {
-        model: modelId,
+        anthropic_version: 'bedrock-2023-05-31',
         max_tokens: 1024,
         system: systemPrompt,
         messages: [
