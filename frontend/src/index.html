@@ -199,6 +199,26 @@
           <span id="loading-indicator" class="spinner" aria-hidden="true" hidden></span>
         </h2>
 
+        <details id="asistente-manual" class="guided-assistant" hidden>
+          <summary>Probar el asistente guiado</summary>
+          <p id="asistente-alcance" class="help-text">
+            Demo por reglas, sin Bedrock. Probá descuentos y 2×1 con el catálogo de ejemplo.
+            Por ejemplo, «¿Me conviene un 2×1 con 30 cafés medianos?».
+          </p>
+          <form aria-describedby="asistente-alcance">
+            <label for="asistente-consulta">¿Qué promoción querés probar?</label>
+            <input id="asistente-consulta" type="text" maxlength="300" required autocomplete="off" />
+            <div class="guided-actions">
+              <button type="submit" class="btn btn-secondary">Enviar</button>
+              <button type="button" id="asistente-reiniciar" class="btn btn-secondary" hidden>Nueva consulta</button>
+            </div>
+          </form>
+          <p id="asistente-respuesta" class="guided-response" role="status" aria-atomic="true"></p>
+          <button type="button" id="asistente-confirmar" class="btn btn-primary" hidden>
+            Confirmar y calcular
+          </button>
+        </details>
+
         <!-- Natural language query form (primary path, requires Bedrock) -->
         <form
           id="form-consulta"
@@ -958,6 +978,7 @@
     <script src="js/engine.bundle.js" defer></script>
     <script src="js/manualClient.js" defer></script>
     <script src="js/ui.js" defer></script>
+    <script src="js/guidedAssistant.js" defer></script>
     <script src="js/app.js" defer></script>
   </body>
 </html>
