@@ -433,6 +433,15 @@ input[type="number"]::-webkit-outer-spin-button {
   flex-wrap: wrap;
 }
 
+/* Below 400px, stack name and price vertically to avoid uneven wrapping */
+@media (max-width: 399px) {
+  #product-radio-group .radio-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+  }
+}
+
 /* Price shown next to product radio option */
 .product-price {
   display: block;

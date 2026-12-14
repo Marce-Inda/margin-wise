@@ -715,6 +715,22 @@ async function handler(event, context) {
     result
   };
 
+  // Propagate quantity to the response root so the frontend can render totals
+  // for multi-unit NL queries (e.g. "vender 30 unidades").
+  // The frontend reads interpretation.quantity from the full response object
+  // (the whole response is what the frontend calls "interpretation").
+  // We only include it when it was actually extracted — omitting it preserves
+  // existing behaviour for queries without an explicit quantity.
+  const extractedQuantity =
+    interpretation.quantity !== undefined ? interpretation.quantity
+    : (interpretation.extractedParameters && interpretation.extractedParameters.quantity !== undefined)
+      ? interpretation.extractedParameters.quantity
+      : undefined;
+
+  if (extractedQuantity !== undefined && extractedQuantity !== null) {
+    responseBody.quantity = extractedQuantity;
+  }
+
   if (explanation) {
     responseBody.explanation = explanation;
   }

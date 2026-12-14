@@ -415,7 +415,6 @@ class UIController {
    */
   _setDeltaCell(cell, rawDelta, positiveIsGood, format = 'raw', currency = 'ARS') {
     if (!cell) return;
-
     // Determine sign for CSS class (use raw numeric value regardless of format)
     const { sign } = this._fmt.formatDelta(rawDelta);
 
@@ -493,9 +492,12 @@ class UIController {
     }
 
     // ── Per-hundred phrase ────────────────────────────────────────────────
+    // For 2x1: use transactionMetrics so the phrase reflects the full
+    // promotion (ingreso y ganancia/pérdida de la misma operación).
+    // For all other scenarios: use scenario.profit / scenario.price.
     const phraseEl = document.getElementById('per-hundred-phrase');
     if (phraseEl) {
-      let profit, price;
+      let operationProfit, operationRevenue;
 
       const is2x1 =
         result.additionalContext &&
@@ -503,20 +505,21 @@ class UIController {
         result.additionalContext.transactionMetrics;
 
       if (is2x1) {
+        // 2x1: measure against the actual transaction (1 unidad cobrada, 2 entregadas)
         const tm = result.additionalContext.transactionMetrics;
-        profit = tm.operationProfit;
-        price = tm.operationRevenue;
+        operationProfit = tm.operationProfit;
+        operationRevenue = tm.operationRevenue;
       } else {
-        profit = scenario.profit;
-        price = scenario.price;
+        operationProfit = scenario.profit;
+        operationRevenue = scenario.price;
       }
 
-      if (typeof profit === 'number' && typeof price === 'number' && price > 0) {
-        const xNum = Math.abs(profit / price * 100);
+      if (typeof operationProfit === 'number' && typeof operationRevenue === 'number' && operationRevenue > 0) {
+        const xNum = Math.abs(operationProfit / operationRevenue * 100);
         const x = xNum.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        if (profit > 0) {
+        if (operationProfit > 0) {
           phraseEl.textContent = `Por cada $100 cobrados, ganás $${x}.`;
-        } else if (profit < 0) {
+        } else if (operationProfit < 0) {
           phraseEl.textContent = `Por cada $100 cobrados, perdés $${x}.`;
         } else {
           phraseEl.textContent = 'Por cada $100 cobrados, el negocio está en equilibrio.';
@@ -633,8 +636,14 @@ class UIController {
     if (deltaEl && result.base) {
       const baseTotalProfit = result.base.profit * quantity;
       const delta = totalProfit - baseTotalProfit;
-      const { text, sign } = this._fmt.formatDelta(delta);
-      deltaEl.textContent = `Diferencia vs. precio actual: ${text}`;
+      // Format as signed currency (same style as the other total cells)
+      const absFormatted = this._fmt.formatCurrency(Math.abs(delta), currency);
+      let deltaText;
+      if (delta > 0)       deltaText = `+${absFormatted}`;
+      else if (delta < 0)  deltaText = `-${absFormatted}`;
+      else                 deltaText = absFormatted;
+      const sign = delta > 0 ? 'positive' : delta < 0 ? 'negative' : 'neutral';
+      deltaEl.textContent = `Diferencia vs. precio actual: ${deltaText}`;
       deltaEl.className = `comparison-row delta--${sign}`;
       deltaEl.hidden = false;
     }

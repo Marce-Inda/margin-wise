@@ -2,7 +2,9 @@
 
 Esta guía no requiere configuración local. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) en cualquier navegador.
 
-> **Nota sobre los modos:** en Modo Manual (Amplify sin backend), el formulario de simulación manual está visible desde el inicio. El campo de consulta en lenguaje natural requiere el Modo AWS con backend desplegado. Todos los pasos de esta guía funcionan en Modo Manual.
+> **Nota sobre los modos:** en Modo Manual (Amplify sin backend), el formulario de simulación manual está visible desde el inicio. El campo de consulta en lenguaje natural requiere el Modo AWS con backend desplegado (issue #6). Todos los pasos de esta guía funcionan en Modo Manual.
+>
+> **Estado de la versión publicada:** la URL de Amplify puede no estar sirviendo la versión actual de `main`. La última versión pública verificada usaba `js/local.js` y no tenía campo de cantidad en el formulario. La versión actual en `main` usa `js/engine.bundle.js` y `js/manualClient.js`, con campos de cantidad por tipo de escenario. Si los pasos de cantidad no funcionan en Amplify, usá la verificación local: `cd frontend && npm run dev`.
 
 ---
 
@@ -21,9 +23,9 @@ Esta guía no requiere configuración local. Abrí [https://margin-wise-web.ampl
 
 ---
 
-## Paso 2 — Descuento del 20 %
+## Paso 2 — Descuento del 20 % con volumen
 
-**Acción:** mismo producto. Ingresá **20 %** de descuento, cantidad **1**. Hacé clic en **Calcular escenario**.
+**Acción:** mismo producto. Ingresá **20 %** de descuento, cantidad **30**. Hacé clic en **Calcular escenario**.
 
 | Métrica | Base | Escenario | Diferencia |
 |---------|------|-----------|-----------|
@@ -33,7 +35,13 @@ Esta guía no requiere configuración local. Abrí [https://margin-wise-web.ampl
 | Margen | 46,00 % | 32,50 % | −13,5 pp |
 | Clasificación | — | Margen reducido desde 20 % hasta menos de 40 % | — |
 
-La ganancia baja de ARS 1.150 a ARS 650 — una caída del 43 % — aunque el producto sigue siendo rentable.
+**Totales para 30 unidades:**
+
+| Total ingresos | Total costos | Total ganancia |
+|---------------|-------------|---------------|
+| ARS 60.000 | ARS 40.500 | ARS 19.500 |
+
+La ganancia por unidad baja de ARS 1.150 a ARS 650 — una caída del 43 % — aunque el producto sigue siendo rentable. En 30 unidades esa diferencia se amplifica a −ARS 15.000 respecto del precio base.
 
 ---
 

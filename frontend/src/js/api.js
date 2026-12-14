@@ -301,7 +301,12 @@ class APIClient {
 
   /**
    * Alias for interpretQuery() — task 10.1 naming convention.
-   * Maps to POST /api/scenario/interpret.
+   * Maps to POST /api/query/interpret (SAM-exposed route).
+   *
+   * NOTE: The original implementation called /api/scenario/interpret which is
+   * NOT defined in backend/template.yaml. The correct SAM route is
+   * POST /api/query/interpret (InterpretScenarioFunction). This alias now
+   * uses the same route as interpretQuery() to stay aligned with SAM.
    *
    * Accepts an optional `previousScenario` object so the backend can resolve
    * relative references (e.g. "¿Y si en vez de 20 % hago 15 %?").
@@ -322,7 +327,7 @@ class APIClient {
     if (previousScenario !== null) {
       body.previousScenario = previousScenario;
     }
-    return this._request('/api/scenario/interpret', 'POST', body);
+    return this._request('/api/query/interpret', 'POST', body);
   }
 
   /**
