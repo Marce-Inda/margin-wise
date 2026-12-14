@@ -495,8 +495,21 @@ class UIController {
     // ── Per-hundred phrase ────────────────────────────────────────────────
     const phraseEl = document.getElementById('per-hundred-phrase');
     if (phraseEl) {
-      const profit = scenario.profit;
-      const price = scenario.price;
+      let profit, price;
+
+      const is2x1 =
+        result.additionalContext &&
+        result.additionalContext.promotionType === '2x1' &&
+        result.additionalContext.transactionMetrics;
+
+      if (is2x1) {
+        const tm = result.additionalContext.transactionMetrics;
+        profit = tm.operationProfit;
+        price = tm.operationRevenue;
+      } else {
+        profit = scenario.profit;
+        price = scenario.price;
+      }
 
       if (typeof profit === 'number' && typeof price === 'number' && price > 0) {
         const xNum = Math.abs(profit / price * 100);

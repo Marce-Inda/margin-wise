@@ -483,7 +483,8 @@ class MarginWiseApp {
       'target-margin': 'input-cantidad-target-margin',
     };
     const fieldId = fieldMap[scenarioType] || 'input-cantidad-discount';
-    const raw = (formData.get('quantity') || '').trim();
+    const fieldEl = document.getElementById(fieldId);
+    const raw = ((fieldEl ? fieldEl.value : formData.get('quantity')) || '').trim();
 
     // Empty value: default to 1 (matches the HTML default value="1")
     if (raw === '' || raw === null) {
