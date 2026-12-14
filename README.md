@@ -123,7 +123,7 @@ docker ps                 # Docker daemon is running
 
 ```bash
 # 1. Clone the repository
-git clone <repo-url>
+git clone https://github.com/Marce-Inda/margin-wise.git
 cd margin-wise
 
 # 2. Install backend dependencies
@@ -233,11 +233,11 @@ cd backend
 sam local start-api --port 3000
 ```
 
-The API is available at `http://localhost:3000`. All six endpoints respond the same way they do in AWS.
+The API is available at `http://localhost:3000`. All API endpoints respond the same way they do in AWS.
 
-> **First run:** SAM downloads a Docker image for Node.js 18. This takes a few minutes; subsequent starts are fast.
+> **First run:** SAM downloads a Docker image for Node.js 22. This takes a few minutes; subsequent starts are fast.
 
-Deterministic functions (`listProducts`, `calculateMargin`, `simulatePromotion`, `createProduct`) work without Bedrock credentials. Only `interpretScenario` and `explainResult` require real AWS Bedrock access.
+Deterministic functions (`listProducts`, `calculateMargin`, `simulatePromotion`) work without Bedrock credentials. Only `interpretScenario` and `explainResult` require real AWS Bedrock access.
 
 ### Frontend
 
@@ -283,6 +283,8 @@ All financial formula tests run against known inputs with expected outputs. If a
 ## Deployment
 
 ### First-time setup
+
+> **Demo actual:** la web publicada en [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) se desplegó en AWS Amplify por subida manual de ZIP, sin conexión automática al repositorio.
 
 1. **Enable Bedrock model access** in the AWS console under Amazon Bedrock → Model access. Enable the model that matches `BEDROCK_MODEL_ID` (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`). Note: the backend is deployed in `eu-north-1`; Bedrock access is currently limited by quota and has not been verified end-to-end.
 
@@ -392,10 +394,10 @@ Default thresholds (40% / 20%) can be overridden at deploy time via SAM paramete
 
 El proyecto usa [Kiro IDE](https://kiro.dev) como entorno de desarrollo. La carpeta `.kiro/` contiene la configuración verificable:
 
-- **`.kiro/steering/`** — cuatro archivos de reglas de desarrollo: `product.md`, `tech.md`, `structure.md` y `documentation-maintenance.md`. Definen el stack, la arquitectura, las convenciones de código y los criterios de documentación.
-- **`.kiro/specs/`** — cuatro specs con requisitos, diseño y tareas: `marginwise-mvp`, `marginwise-mvp-design`, `marginwise-hackathon` y `marginwise-delivery`.
-- **`.kiro/hooks/`** — dos hooks automáticos: `close-issues-after-spec-task.json` y `update-docs-after-spec-task.json`, que se activan al completar tareas de un spec.
-- **`.kiro/skills/`** — dos skills instaladas: `actualizar-documentacion` y `cerrar-issues`.
+- **`.kiro/steering/`**: cuatro archivos de reglas de desarrollo (`product.md`, `tech.md`, `structure.md`, `documentation-maintenance.md`). Definen el stack, la arquitectura, las convenciones de código y los criterios de documentación.
+- **`.kiro/specs/`**: cuatro specs con documentos de requisitos, diseño o tareas: `marginwise-mvp`, `marginwise-mvp-design`, `marginwise-hackathon` y `marginwise-delivery`.
+- **`.kiro/hooks/`**: dos hooks automáticos (`close-issues-after-spec-task.json`, `update-docs-after-spec-task.json`) que se activan al completar tareas de un spec.
+- **`.kiro/skills/`**: dos skills instaladas: `actualizar-documentacion` y `cerrar-issues`.
 
 ---
 

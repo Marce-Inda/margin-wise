@@ -1,6 +1,6 @@
 # MarginWise — Hackatón
 
-**Categoría:** Productividad
+**Categoría:** Productividad laboral
 **Repositorio:** [https://github.com/Marce-Inda/margin-wise](https://github.com/Marce-Inda/margin-wise)
 **Demo:** [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/)
 
@@ -60,9 +60,9 @@ El backend está desplegado y DynamoDB responde. El único bloqueo es el acceso 
 El proyecto se desarrolló con Kiro IDE. Lo verificable en el repositorio:
 
 - **`.kiro/steering/`**: cuatro archivos de reglas de desarrollo que definen el stack, la arquitectura, las convenciones y los criterios de documentación.
-- **`.kiro/specs/`**: cuatro specs (`marginwise-mvp`, `marginwise-mvp-design`, `marginwise-hackathon`, `marginwise-delivery`) con requisitos, diseño y listas de tareas.
-- **`.kiro/hooks/`**: dos hooks automáticos — `close-issues-after-spec-task.json` y `update-docs-after-spec-task.json` — que se activan al completar tareas de un spec.
-- **`.kiro/skills/`**: dos skills instaladas — `actualizar-documentacion` y `cerrar-issues`.
+- **`.kiro/specs/`**: cuatro specs (`marginwise-mvp`, `marginwise-mvp-design`, `marginwise-hackathon`, `marginwise-delivery`) con documentos de requisitos, diseño o tareas.
+- **`.kiro/hooks/`**: dos hooks automáticos (`close-issues-after-spec-task.json`, `update-docs-after-spec-task.json`) que se activan al completar tareas de un spec.
+- **`.kiro/skills/`**: dos skills instaladas: `actualizar-documentacion` y `cerrar-issues`.
 
 ---
 
