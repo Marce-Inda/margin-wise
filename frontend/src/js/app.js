@@ -11,7 +11,7 @@
  *   4. No hardcoded URLs — resolved from window.APP_CONFIG or fallback
  */
 
-/* global APIClient, UIController, AccessibilityUtils */
+/* global APIClient, UIController, AccessibilityUtils, ManualGuidedAssistant, explainGuidedResult, MarginWiseFormatter */
 
 const EXAMPLE_PRODUCT_ID = 'cafe_mediano';
 
@@ -74,6 +74,11 @@ class MarginWiseApp {
     this._attachEventListeners();
 
     await this.loadProducts();
+
+    const assistantPanel = document.getElementById('asistente-manual');
+    if (this.mode === 'manual' && assistantPanel && this.products.length > 0) {
+      new ManualGuidedAssistant(assistantPanel, this.products, (scenario) => this.handleGuidedScenario(scenario));
+    }
   }
 
   // ─── Mode selection ───────────────────────────────────────────────────────
@@ -473,6 +478,21 @@ class MarginWiseApp {
         err.message || 'No se pudo calcular el escenario. Revisá los valores ingresados.'
       );
     }
+  }
+
+  async handleGuidedScenario(scenario) {
+    const { type, productId, quantity, discountPercent } = scenario;
+    const result = type === '2x1'
+      ? await this.manualClient.simulate2x1(productId)
+      : await this.manualClient.simulateDiscount(productId, discountPercent);
+
+    await this._presentResult(result, {
+      intent: type === '2x1' ? 'simulate_2x1' : 'simulate_discount',
+      productId,
+      quantity,
+      discountPercent,
+      explanation: explainGuidedResult(result, scenario, MarginWiseFormatter.formatCurrency),
+    });
   }
 
   // ─── Quantity validation ──────────────────────────────────────────────────

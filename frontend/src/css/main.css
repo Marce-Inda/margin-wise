@@ -159,6 +159,40 @@ main#main-content {
   white-space: normal;
 }
 
+.guided-assistant {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.guided-assistant summary {
+  min-height: var(--touch-target-min);
+  padding-block: var(--space-1);
+  color: var(--text-heading);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.guided-assistant .help-text,
+.guided-actions,
+.guided-response:not(:empty) {
+  margin-bottom: var(--space-2);
+}
+
+.guided-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.guided-assistant .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* On single-column layout */
 @media (max-width: 899px) {
   .hero-editorial {
