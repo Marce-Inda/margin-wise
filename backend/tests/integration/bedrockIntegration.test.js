@@ -625,3 +625,246 @@ describe('explainResultHandler — Bedrock failure returns graceful 503 (RF-10, 
     expect(mockSend).not.toHaveBeenCalled();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Suite 5: interpretScenarioHandler — compare_scenarios flow (4.1, 4.2, 6.1)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('interpretScenarioHandler — compare_scenarios flow (4.1, 4.2, 6.1)', () => {
+  // Bedrock interpretQuery response for a compare_scenarios intent
+  const COMPARE_INTERPRET_RESPONSE = {
+    intent: 'compare_scenarios',
+    productId: 'cafe_mediano',
+    discountPercent: null,
+    quantity: 30,
+    scenarios: [
+      { type: 'discount', discountPercent: 15 },
+      { type: 'two_for_one' }
+    ],
+    missingFields: [],
+    confidence: 0.95,
+    requiresConfirmation: false
+  };
+
+  // Bedrock explainComparison response (second SDK call)
+  const COMPARE_EXPLAIN_RESPONSE = {
+    explanation: 'Scenario 1 is better.',
+    recommendation: 'Pick scenario 1.',
+    winner: 'discount'
+  };
+
+  // Two Result_Contracts returned by the calculateMarginHandler comparison mode
+  const RESULT_1 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2125, cost: 1350, profit: 775, marginPercent: 36.47 },
+    classification: 'profitable_reduced_margin',
+    delta: { profitPerUnit: -375, marginPoints: -9.53 },
+    formulaVersion: '1.0',
+    thresholdsUsed: { safe: 40, caution: 20 },
+    timestamp: new Date().toISOString()
+  };
+
+  const RESULT_2 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2500, cost: 2700, profit: -200, marginPercent: -8 },
+    classification: 'unprofitable',
+    delta: { profitPerUnit: -1350, marginPoints: -54 },
+    formulaVersion: '1.0',
+    thresholdsUsed: { safe: 40, caution: 20 },
+    timestamp: new Date().toISOString()
+  };
+
+  beforeEach(() => {
+    resetMocks();
+
+    // Override calculateMarginHandler mock to return { scenarios: [...] }
+    const { handler: calculateMargin } = require('../../src/handlers/calculateMarginHandler');
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ scenarios: [RESULT_1, RESULT_2] })
+    });
+  });
+
+  // ── Test 1: full round-trip ───────────────────────────────────────────────
+
+  test('returns HTTP 200 for a valid compare_scenarios round-trip', async () => {
+    // First SDK call: interpretQuery; second: explainComparison
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('response body intent equals "compare_scenarios"', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    expect(body.intent).toBe('compare_scenarios');
+  });
+
+  test('response body includes two Result_Contracts in scenarios array', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    expect(Array.isArray(body.scenarios)).toBe(true);
+    expect(body.scenarios.length).toBe(2);
+  });
+
+  test('each scenario in the response has the Result_Contract shape', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    for (const scenario of body.scenarios) {
+      expect(scenario).toHaveProperty('base');
+      expect(scenario).toHaveProperty('scenario');
+      expect(scenario).toHaveProperty('classification');
+      expect(scenario).toHaveProperty('delta');
+    }
+  });
+
+  test('response body includes winner from explainComparison', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    expect(body.winner).toBe('discount');
+  });
+
+  test('response body includes explanation from explainComparison', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    expect(body.explanation).toBe('Scenario 1 is better.');
+  });
+
+  test('response has CORS header', async () => {
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_EXPLAIN_RESPONSE));
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+
+    expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
+  });
+
+  // ── Test 2: explainComparison Bedrock unavailable — graceful fallback ─────
+
+  test('returns HTTP 200 with scenarios when explainComparison Bedrock call fails', async () => {
+    // First SDK call succeeds (interpretQuery); second fails (explainComparison)
+    const bedrockUnavailableError = new Error('Service unavailable');
+    bedrockUnavailableError.code = 'BEDROCK_UNAVAILABLE';
+    bedrockUnavailableError.statusCode = 503;
+
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockRejectedValueOnce(bedrockUnavailableError);
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('scenarios array is still present when explainComparison fails', async () => {
+    const bedrockUnavailableError = new Error('Service unavailable');
+    bedrockUnavailableError.code = 'BEDROCK_UNAVAILABLE';
+    bedrockUnavailableError.statusCode = 503;
+
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockRejectedValueOnce(bedrockUnavailableError);
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    expect(Array.isArray(body.scenarios)).toBe(true);
+    expect(body.scenarios.length).toBe(2);
+  });
+
+  test('explanation field is null when explainComparison fails (graceful degradation)', async () => {
+    const bedrockUnavailableError = new Error('Service unavailable');
+    bedrockUnavailableError.code = 'BEDROCK_UNAVAILABLE';
+    bedrockUnavailableError.statusCode = 503;
+
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockRejectedValueOnce(bedrockUnavailableError);
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+    const body = JSON.parse(res.body);
+
+    // explanation, recommendation, winner come from explainComparison fallback
+    // The handler spreads { explanation: null, recommendation: null, winner: null }
+    expect(body.explanation).toBeNull();
+  });
+
+  test('no crash when explainComparison throws a throttling error', async () => {
+    const throttleError = new Error('Rate exceeded');
+    throttleError.name = 'ThrottlingException';
+
+    mockSend
+      .mockResolvedValueOnce(mockBedrockSuccess(COMPARE_INTERPRET_RESPONSE))
+      .mockRejectedValue(throttleError); // first call succeeds, rest are retries that fail
+
+    const res = await interpretHandler(
+      makeEvent({ query: 'Compare a 15% discount versus a 2x1 on café mediano' }),
+      makeContext()
+    );
+
+    // Handler must not throw; response may be 200 (graceful) or 503 is also acceptable
+    // but scenarios should still be present if 200
+    expect([200, 503]).toContain(res.statusCode);
+  }, 60000); // allow time for retry backoff
+});

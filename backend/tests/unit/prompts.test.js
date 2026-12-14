@@ -17,8 +17,8 @@ const {
 } = require('../../src/lib/prompts');
 
 describe('PROMPT_VERSION', () => {
-  test('is 2.1.0', () => {
-    expect(PROMPT_VERSION).toBe('2.1.0');
+  test('is 2.2.0', () => {
+    expect(PROMPT_VERSION).toBe('2.2.0');
   });
 });
 
@@ -76,5 +76,17 @@ describe('COMPARE_SCENARIOS_SYSTEM_PROMPT', () => {
 
   test('is a string (may be empty)', () => {
     expect(typeof COMPARE_SCENARIOS_SYSTEM_PROMPT).toBe('string');
+  });
+});
+
+describe('guardrail wording', () => {
+  test('INTERPRET_QUERY_SYSTEM_PROMPT contains guardrail text', () => {
+    // The prompt has a "## Guardrails" section with "MUST NEVER" or "promise" language
+    expect(INTERPRET_QUERY_SYSTEM_PROMPT).toMatch(/MUST NEVER|promise|tax/i);
+  });
+
+  test('EXPLAIN_RESULT_SYSTEM_PROMPT contains guardrail text', () => {
+    // The prompt has a "## Guardrails — YOU MUST NEVER:" section
+    expect(EXPLAIN_RESULT_SYSTEM_PROMPT).toMatch(/MUST NEVER|promise|tax/i);
   });
 });

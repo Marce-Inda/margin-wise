@@ -421,6 +421,29 @@ function parseJSONResponse(text) {
 }
 
 /**
+ * Sanitise a user query before sending to Bedrock.
+ * - Strips ASCII control characters (0x00-0x1F, 0x7F)
+ * - Rejects queries longer than 500 characters
+ * @param {string} query
+ * @returns {string} cleaned query
+ * @throws {Error} with code QUERY_TOO_LONG if length > 500
+ * Requirements: 6.2
+ */
+function sanitiseQuery(query) {
+  // Strip control characters
+  const cleaned = query.replace(/[\x00-\x1F\x7F]/g, '');
+
+  if (cleaned.length > 500) {
+    const error = new Error('Query exceeds maximum length of 500 characters');
+    error.code = 'QUERY_TOO_LONG';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return cleaned;
+}
+
+/**
  * Interpret natural language query to extract structured scenario parameters
  * 
  * Uses Bedrock to understand user intent and extract:
@@ -459,14 +482,17 @@ async function interpretQuery(client, query, options = {}) {
 
   const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
 
+  // Sanitise query: strip control characters, enforce 500-char limit (Requirements: 6.2)
+  const sanitisedQuery = sanitiseQuery(query);
+
   // System prompt is maintained in ./prompts.js (INTERPRET_QUERY_SYSTEM_PROMPT).
   // See prompts.js for full schema, examples, and versioning guidance.
   // Current prompt version: see PROMPT_VERSION in prompts.js.
   const systemPrompt = INTERPRET_QUERY_SYSTEM_PROMPT;
 
   const userMessage = previousScenario
-    ? `Previous scenario: ${JSON.stringify(previousScenario)}\n\nNew query: ${query}`
-    : (context ? `Previous context: ${context}\n\nNew query: ${query}` : query);
+    ? `Previous scenario: ${JSON.stringify(previousScenario)}\n\nNew query: ${sanitisedQuery}`
+    : (context ? `Previous context: ${context}\n\nNew query: ${sanitisedQuery}` : sanitisedQuery);
 
   try {
     // Call Bedrock with retry logic
@@ -721,12 +747,15 @@ function logPerformanceMetric(metrics, config = {}) {
     tokensUsed = 0,
     attempt = 1,
     status = 'unknown',
-    errorCode = null
+    errorCode = null,
+    fallbackUsed = false,          // Requirements: 8.1
+    promptVersion = PROMPT_VERSION // Requirements: 6.3
   } = metrics;
 
   const environment = config.environment || 'dev';
 
   // Log in CloudWatch-friendly format (structured JSON)
+  // NOTE: do NOT add price, cost, margin, or productId here (Requirements: 6.3)
   console.log(JSON.stringify({
     type: 'BEDROCK_PERFORMANCE_METRIC',
     timestamp: new Date().toISOString(),
@@ -736,6 +765,8 @@ function logPerformanceMetric(metrics, config = {}) {
     attempt,
     status,
     errorCode,
+    fallbackUsed,
+    promptVersion,
     environment
   }));
 
@@ -757,6 +788,7 @@ module.exports = {
   interpretQuery,
   explainResult,
   explainComparison,
+  sanitiseQuery,
   validateInterpretQueryResponse,
   validateExplainResultResponse,
   validateComparisonResponse,

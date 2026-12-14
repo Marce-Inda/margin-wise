@@ -21,6 +21,8 @@ const {
   validateExplainResultResponse,
   validateComparisonResponse,
   parseJSONResponse,
+  sanitiseQuery,
+  logPerformanceMetric,
   ALLOWED_INTENTS,
   ALLOWED_PROMOTION_TYPES,
   CONFIDENCE_THRESHOLD,
@@ -1138,6 +1140,100 @@ describe('bedrockClient', () => {
           config: mockConfig
         })
       ).rejects.toMatchObject({ code: 'INVALID_RESPONSE_SCHEMA' });
+    });
+  });
+
+  // ============================================================================
+  // logPerformanceMetric Tests
+  // ============================================================================
+
+  describe('logPerformanceMetric fields', () => {
+    // Validates: Requirements 6.3, 8.1
+
+    let consoleSpy;
+
+    beforeEach(() => {
+      consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      consoleSpy.mockRestore();
+    });
+
+    it('should include fallbackUsed (false by default) in log entry', () => {
+      logPerformanceMetric(
+        { requestId: 'test', latencyMs: 100, attempt: 1, status: 'success' },
+        {}
+      );
+
+      const logCall = consoleSpy.mock.calls[0][0];
+      const parsed = JSON.parse(logCall);
+
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'fallbackUsed')).toBe(true);
+      expect(parsed.fallbackUsed).toBe(false);
+    });
+
+    it('should include promptVersion (non-empty string) in log entry', () => {
+      logPerformanceMetric(
+        { requestId: 'test', latencyMs: 100, attempt: 1, status: 'success' },
+        {}
+      );
+
+      const logCall = consoleSpy.mock.calls[0][0];
+      const parsed = JSON.parse(logCall);
+
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'promptVersion')).toBe(true);
+      expect(typeof parsed.promptVersion).toBe('string');
+      expect(parsed.promptVersion.length).toBeGreaterThan(0);
+    });
+
+    it('should not contain price, cost, margin, or productId keys in log entry', () => {
+      logPerformanceMetric(
+        { requestId: 'test', latencyMs: 100, attempt: 1, status: 'success' },
+        {}
+      );
+
+      const logCall = consoleSpy.mock.calls[0][0];
+      const parsed = JSON.parse(logCall);
+
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'price')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'cost')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'margin')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(parsed, 'productId')).toBe(false);
+    });
+  });
+
+  // ============================================================================
+  // sanitiseQuery Tests
+  // ============================================================================
+
+  describe('sanitiseQuery', () => {
+    // Validates: Requirements 6.2
+
+    it('should pass a query of exactly 500 characters', () => {
+      const query = 'a'.repeat(500);
+      expect(sanitiseQuery(query)).toBe(query);
+    });
+
+    it('should throw QUERY_TOO_LONG for a query of 501 characters', () => {
+      const query = 'a'.repeat(501);
+      expect(() => sanitiseQuery(query)).toThrow('Query exceeds maximum length of 500 characters');
+      try {
+        sanitiseQuery(query);
+      } catch (err) {
+        expect(err.code).toBe('QUERY_TOO_LONG');
+        expect(err.statusCode).toBe(400);
+      }
+    });
+
+    it('should strip ASCII 0x00 (null character) from query', () => {
+      const query = 'hello\x00world';
+      expect(sanitiseQuery(query)).toBe('helloworld');
+    });
+
+    it('should strip ASCII 0x1F (unit separator) from query', () => {
+      const query = 'hello\x1Fworld';
+      expect(sanitiseQuery(query)).toBe('helloworld');
     });
   });
 

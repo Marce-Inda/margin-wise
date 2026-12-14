@@ -963,3 +963,29 @@ describe('handler — calculate_target_price routing', () => {
     expect(calculateMargin).not.toHaveBeenCalled();
   });
 });
+
+// ── Task 17.1 — Bedrock-unavailable fallback flag ─────────────────────────
+// Validates: Requirements 6.4, 7.1, 7.3
+
+describe('handler — Bedrock unavailable returns fallbackAvailable: true', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  test('returns HTTP 503 with fallbackAvailable: true when interpretQuery throws BEDROCK_UNAVAILABLE', async () => {
+    const bedrockError = new Error('Bedrock service unavailable');
+    bedrockError.code = 'BEDROCK_UNAVAILABLE';
+    bedrockError.statusCode = 503;
+    bedrockClient.interpretQuery.mockRejectedValueOnce(bedrockError);
+
+    const res = await handler(makeEvent({ query: '20% discount on café mediano?' }), makeContext());
+
+    expect(res.statusCode).toBe(503);
+    const body = JSON.parse(res.body);
+    expect(body.fallbackAvailable).toBe(true);
+  });
+});

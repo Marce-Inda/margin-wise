@@ -195,7 +195,8 @@ async function handler(event, context) {
 
     return response(503, {
       error: 'BEDROCK_UNAVAILABLE',
-      message: 'Bedrock service unavailable; please use the numeric results displayed'
+      message: 'Bedrock service unavailable; please use the numeric results displayed',
+      fallbackAvailable: true
     });
   }
 
@@ -208,7 +209,8 @@ async function handler(event, context) {
 
     return response(503, {
       error: 'BEDROCK_UNAVAILABLE',
-      message: 'Bedrock service unavailable; please use the numeric results displayed'
+      message: 'Bedrock service unavailable; please use the numeric results displayed',
+      fallbackAvailable: true
     });
   }
 

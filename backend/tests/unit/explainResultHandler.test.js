@@ -519,3 +519,26 @@ describe('handler — enriched context forwarding (task 8.4)', () => {
     );
   });
 });
+
+// ── Task 17.1 — Bedrock-unavailable fallback flag ─────────────────────────
+// Validates: Requirements 6.4, 7.1, 7.3
+
+describe('handler — Bedrock unavailable returns fallbackAvailable: true', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue({});
+  });
+
+  test('returns HTTP 503 with fallbackAvailable: true when explainResult throws BEDROCK_UNAVAILABLE', async () => {
+    const bedrockError = new Error('Bedrock service unavailable');
+    bedrockError.code = 'BEDROCK_UNAVAILABLE';
+    bedrockError.statusCode = 503;
+    bedrockClient.explainResult.mockRejectedValueOnce(bedrockError);
+
+    const res = await handler(makeEvent({ result: VALID_RESULT_CONTRACT }), makeContext());
+
+    expect(res.statusCode).toBe(503);
+    const body = JSON.parse(res.body);
+    expect(body.fallbackAvailable).toBe(true);
+  });
+});

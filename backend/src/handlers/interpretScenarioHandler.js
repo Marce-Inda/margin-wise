@@ -290,7 +290,8 @@ async function handler(event, context) {
     return response(503, {
       error: true,
       code: 'BEDROCK_UNAVAILABLE',
-      message: 'Bedrock service unavailable; please use the form-based scenario interface'
+      message: 'Bedrock service unavailable; please use the form-based scenario interface',
+      fallbackAvailable: true
     });
   }
 
@@ -317,14 +318,16 @@ async function handler(event, context) {
       return response(503, {
         error: true,
         code: 'BEDROCK_UNAVAILABLE',
-        message: 'Bedrock service unavailable; please use the form-based scenario interface'
+        message: 'Bedrock service unavailable; please use the form-based scenario interface',
+        fallbackAvailable: true
       });
     }
 
     return response(503, {
       error: true,
       code: 'BEDROCK_UNAVAILABLE',
-      message: 'Bedrock service unavailable; please use the form-based scenario interface'
+      message: 'Bedrock service unavailable; please use the form-based scenario interface',
+      fallbackAvailable: true
     });
   }
 
