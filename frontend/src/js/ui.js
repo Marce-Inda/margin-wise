@@ -190,7 +190,7 @@ class UIController {
     // Render sub-components
     this.renderClassificationBadge(result.classification);
     this._renderSummaryCards(result);
-    this.renderComparisonTable(result);
+    this._renderSingleScenarioTable(result);
     this._renderFormulaDetails(result);
     this.renderRentabilityLabels(result);
 
@@ -356,7 +356,7 @@ class UIController {
    *
    * @param {Object} result - Result_Contract
    */
-  renderComparisonTable(result) {
+  _renderSingleScenarioTable(result) {
     if (!result || !result.base || !result.scenario) return;
 
     const { base, scenario, delta, currency = 'ARS' } = result;
@@ -627,6 +627,148 @@ class UIController {
     }
 
     section.hidden = false;
+  }
+
+  // ─── Multi-Scenario Comparison Table ─────────────────────────────────────
+
+  /**
+   * Render a side-by-side comparison table for two or more scenario results.
+   * The first column shows the shared base values; each subsequent column shows
+   * one scenario's values and the profit/margin delta vs. the base.
+   *
+   * The winning scenario column header receives the class `scenario-winner` and
+   * an updated `aria-label` so screen readers announce the best outcome.
+   * A result with `winner: null` means a tie; no column is highlighted.
+   *
+   * @param {Object[]} scenarios - Array of Result_Contracts
+   *   Each element has: { base, scenario, classification, delta, label? }
+   * @param {string|null} winner - Scenario label/type of the winning column, or null for tie
+   *
+   * Requirements: 4.1
+   */
+  renderComparisonTable(scenarios, winner) {
+    if (!this.sectionResultados) return;
+    if (!Array.isArray(scenarios) || scenarios.length < 2) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const currency = (scenarios[0].base && scenarios[0].base.currency) || 'ARS';
+
+    // ── Build column headers ─────────────────────────────────────────────
+    // First column: "Base" values taken from scenarios[0].base
+    // Subsequent columns: each scenario's scenario-side values
+    const baseHeader = `<th scope="col">Base</th>`;
+
+    const scenarioHeaders = scenarios.map((s, i) => {
+      const label = s.label || s.scenarioType || `Escenario ${i + 1}`;
+      const isWinner = winner !== null && (s.label === winner || s.scenarioType === winner || String(i + 1) === String(winner));
+      const cls = `scenario-col${isWinner ? ' scenario-winner' : ''}`;
+      const ariaLabel = isWinner ? `${label} (mejor opción)` : label;
+      return `<th scope="col" class="${this._escapeHtml(cls)}" aria-label="${this._escapeHtml(ariaLabel)}">${this._escapeHtml(label)}</th>`;
+    }).join('');
+
+    // ── Build data rows ──────────────────────────────────────────────────
+    // Base column always shows the first scenario's base values (they share the same base).
+    const base = scenarios[0].base;
+
+    const rows = [
+      {
+        label: 'Precio',
+        baseVal: this._fmt.formatCurrency(base.price, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.price, currency),
+        deltaFn: null, // price delta not shown; row shows scenario price directly
+      },
+      {
+        label: 'Costo',
+        baseVal: this._fmt.formatCurrency(base.cost, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.cost, currency),
+        deltaFn: null,
+      },
+      {
+        label: 'Ganancia',
+        baseVal: this._fmt.formatCurrency(base.profit, currency),
+        scenarioFn: (s) => this._fmt.formatCurrency(s.scenario.profit, currency),
+        deltaFn: null,
+      },
+      {
+        label: 'Margen',
+        baseVal: this._fmt.formatPercent(base.marginPercent),
+        scenarioFn: (s) => this._fmt.formatPercent(s.scenario.marginPercent),
+        deltaFn: null,
+      },
+      {
+        label: '&#916; Ganancia',
+        baseVal: '—',
+        scenarioFn: (s) => {
+          const delta = s.delta ? s.delta.profitPerUnit : (s.scenario.profit - base.profit);
+          const { text } = this._fmt.formatDelta(delta);
+          return text;
+        },
+        deltaFn: (s) => {
+          const delta = s.delta ? s.delta.profitPerUnit : (s.scenario.profit - base.profit);
+          return delta;
+        },
+      },
+    ];
+
+    const tbodyRows = rows.map((row) => {
+      const baseTd = `<td>${row.baseVal}</td>`;
+      const scenarioTds = scenarios.map((s, i) => {
+        const isWinner = winner !== null && (s.label === winner || s.scenarioType === winner || String(i + 1) === String(winner));
+        const cls = `scenario-col${isWinner ? ' scenario-winner' : ''}`;
+        const displayVal = row.scenarioFn(s);
+
+        // Add delta sign class to Δ Ganancia cells
+        let extraClass = '';
+        if (row.deltaFn) {
+          const rawDelta = row.deltaFn(s);
+          if (typeof rawDelta === 'number') {
+            extraClass = rawDelta > 0 ? ' delta--positive' : rawDelta < 0 ? ' delta--negative' : ' delta--neutral';
+          }
+        }
+
+        return `<td class="${this._escapeHtml(cls)}${extraClass}">${this._escapeHtml(displayVal)}</td>`;
+      }).join('');
+      return `<tr><th scope="row">${row.label}</th>${baseTd}${scenarioTds}</tr>`;
+    }).join('');
+
+    // ── Assemble the full table ───────────────────────────────────────────
+    const winnerAnnouncement = winner !== null
+      ? `<p class="comparison-winner-announcement" role="status" aria-live="polite">Mejor opción: <strong>${this._escapeHtml(winner)}</strong></p>`
+      : `<p class="comparison-winner-announcement" role="status" aria-live="polite">Los escenarios tienen el mismo resultado.</p>`;
+
+    this.sectionResultados.innerHTML = `
+      <div class="comparison-wrapper">
+        ${winnerAnnouncement}
+        <div class="comparison-table-scroll" tabindex="0" aria-label="Tabla de comparación de escenarios, desplazable">
+          <table class="comparison-table" role="table">
+            <caption>Comparación de escenarios</caption>
+            <thead>
+              <tr>
+                <th scope="col">Métrica</th>
+                ${baseHeader}
+                ${scenarioHeaders}
+              </tr>
+            </thead>
+            <tbody>
+              ${tbodyRows}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    this._announce(
+      winner !== null
+        ? `Comparación lista. Mejor opción: ${winner}.`
+        : 'Comparación lista. Los escenarios tienen el mismo resultado.',
+      'polite'
+    );
   }
 
   // ─── Local Fallback Notice ────────────────────────────────────────────────
@@ -920,6 +1062,202 @@ class UIController {
     setTimeout(() => {
       target.textContent = message;
     }, 50);
+  }
+
+  // ─── Response Style Picker ───────────────────────────────────────────────
+
+  /**
+   * Render a fieldset of radio buttons that lets the user pick an explanation style.
+   * Injects the picker into #response-style-container when present; otherwise
+   * appends it after #section-resultados so the page always has a usable location.
+   *
+   * Styles:
+   *   business  — Profesional (default)
+   *   short     — Resumen
+   *   beginner  — Principiante
+   *   detailed  — Detallado
+   *
+   * Requirement: 3.1
+   */
+  renderResponseStylePicker() {
+    const styles = [
+      { value: 'business', label: 'Profesional', checked: true },
+      { value: 'short',    label: 'Resumen',      checked: false },
+      { value: 'beginner', label: 'Principiante', checked: false },
+      { value: 'detailed', label: 'Detallado',    checked: false },
+    ];
+
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'response-style-picker';
+
+    const legend = document.createElement('legend');
+    legend.textContent = 'Estilo de explicación';
+    fieldset.appendChild(legend);
+
+    styles.forEach(({ value, label, checked }) => {
+      const labelEl = document.createElement('label');
+      labelEl.className = 'radio-label';
+
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'response-style';
+      input.value = value;
+      if (checked) input.checked = true;
+
+      const spanEl = document.createElement('span');
+      spanEl.className = 'radio-text';
+      spanEl.textContent = label;
+
+      labelEl.appendChild(input);
+      labelEl.appendChild(spanEl);
+      fieldset.appendChild(labelEl);
+    });
+
+    // Prefer the dedicated container; fall back to appending after results section.
+    const container = document.getElementById('response-style-container');
+    if (container) {
+      container.innerHTML = '';
+      container.appendChild(fieldset);
+    } else {
+      const resultados = document.getElementById('section-resultados');
+      if (resultados && resultados.parentNode) {
+        resultados.parentNode.insertBefore(fieldset, resultados);
+      } else {
+        document.body.appendChild(fieldset);
+      }
+    }
+  }
+
+  // ─── Clarification UI ────────────────────────────────────────────────────
+
+  /**
+   * Display a clarification question from Bedrock in the results area.
+   * Renders a text input and submit button so the user can answer.
+   * The form id must match the event listener in app.js: #form-clarification-answer.
+   *
+   * Requirement: 2.2
+   *
+   * @param {string} question - The clarification question to show
+   */
+  renderClarificationQuestion(question) {
+    if (!this.sectionResultados) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const safeQuestion = this._escapeHtml(question || '¿Podés darnos más detalles?');
+
+    this.sectionResultados.innerHTML = `
+      <div class="clarification-panel" role="region" aria-live="polite" aria-label="Pregunta de aclaración">
+        <p class="clarification-question">${safeQuestion}</p>
+        <form id="form-clarification-answer" novalidate>
+          <label for="input-clarification-answer">Tu respuesta:</label>
+          <input
+            type="text"
+            id="input-clarification-answer"
+            name="answer"
+            required
+            autocomplete="off"
+            aria-required="true"
+          >
+          <span id="error-input-clarification-answer" class="field-error" hidden></span>
+          <button type="submit" class="btn btn--primary">Continuar</button>
+        </form>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    // Move focus to the input so the user can type immediately
+    const input = document.getElementById('input-clarification-answer');
+    if (input) {
+      input.focus();
+    }
+
+    this._announce('Se necesita información adicional. Revisá la pregunta y escribí tu respuesta.', 'polite');
+  }
+
+  // ─── Confirmation UI ──────────────────────────────────────────────────────
+
+  /**
+   * Display extracted parameters for the user to confirm or cancel.
+   * Renders a <dl> list of parameter name/value pairs plus confirm/cancel buttons.
+   * Button ids must match the event listeners in app.js:
+   *   #btn-confirm-parameters, #btn-cancel-confirmation.
+   *
+   * Requirement: 2.3
+   *
+   * @param {Object} parameters - Key/value pairs extracted by Bedrock (null values skipped)
+   * @param {string} [question='¿Estos son los parámetros correctos?'] - Confirmation prompt
+   */
+  renderConfirmationRequest(parameters, question = '¿Estos son los parámetros correctos?') {
+    if (!this.sectionResultados) return;
+
+    // Hide the stale error banner if visible
+    if (this.resultadoError) {
+      this.resultadoError.hidden = true;
+    }
+
+    const safeQuestion = this._escapeHtml(question);
+
+    // Build the parameter label map for human-readable names
+    const labelMap = {
+      productId: 'Producto',
+      discountPercent: 'Descuento',
+      promotionType: 'Tipo de promoción',
+      quantity: 'Cantidad',
+      targetMarginPercent: 'Margen objetivo',
+      comboDiscount: 'Descuento combo',
+      intent: 'Acción',
+      confidence: 'Confianza',
+    };
+
+    // Build <dt>/<dd> pairs; skip null/undefined values
+    let dtDdPairs = '';
+    if (parameters && typeof parameters === 'object') {
+      Object.entries(parameters).forEach(([key, value]) => {
+        if (value === null || value === undefined) return;
+
+        const label = labelMap[key] || key;
+        let displayValue = value;
+
+        // Format discount/margin as percentage strings
+        if (key === 'discountPercent' || key === 'targetMarginPercent' || key === 'comboDiscount') {
+          displayValue = `${value}%`;
+        }
+        // Format confidence as percentage
+        if (key === 'confidence' && typeof value === 'number') {
+          displayValue = `${Math.round(value * 100)}%`;
+        }
+
+        dtDdPairs += `<dt>${this._escapeHtml(label)}</dt><dd>${this._escapeHtml(String(displayValue))}</dd>`;
+      });
+    }
+
+    this.sectionResultados.innerHTML = `
+      <div class="confirmation-panel" role="region" aria-live="polite" aria-label="Confirmación de parámetros">
+        <p class="confirmation-question">${safeQuestion}</p>
+        <dl class="confirmation-parameters">
+          ${dtDdPairs || '<dt>Sin parámetros</dt><dd>—</dd>'}
+        </dl>
+        <div class="confirmation-actions">
+          <button id="btn-confirm-parameters" type="button" class="btn btn--primary">Confirmar</button>
+          <button id="btn-cancel-confirmation" type="button" class="btn btn--secondary">Cancelar</button>
+        </div>
+      </div>
+    `;
+
+    this.sectionResultados.hidden = false;
+
+    // Move focus to the confirm button so keyboard users can act immediately
+    const confirmBtn = document.getElementById('btn-confirm-parameters');
+    if (confirmBtn) {
+      confirmBtn.focus();
+    }
+
+    this._announce('Confirmá los parámetros antes de continuar.', 'polite');
   }
 
   /**

@@ -26,6 +26,7 @@ const {
   CONFIDENCE_THRESHOLD,
   INTERPRET_QUERY_SYSTEM_PROMPT,
   EXPLAIN_RESULT_SYSTEM_PROMPT,
+  COMPARE_SCENARIOS_SYSTEM_PROMPT,
   PROMPT_VERSION
 } = require('./prompts');
 
@@ -260,77 +261,97 @@ async function callBedrock(client, modelId, systemPrompt, userMessage, requestId
 }
 
 /**
- * Validate interpret query response schema
+ * Expected top-level keys for the InterpretResult schema (v2).
+ * Any key not in this set will cause schema validation to fail.
+ * Requirements: 1.2, 1.4
+ */
+const EXPECTED_INTERPRET_KEYS = [
+  'intent',
+  'productId',
+  'discountPercent',
+  'quantity',
+  'scenarios',
+  'missingFields',
+  'confidence',
+  'requiresConfirmation'
+];
+
+/**
+ * Validate interpret query response schema (flat v2 schema).
+ *
+ * Breaking change from v1: the old nested `extractedParameters` structure
+ * and the `clarificationNeeded`/`clarificationPrompts` fields have been
+ * removed. All parameters are now top-level fields.
+ *
+ * Required fields: intent, productId, discountPercent, quantity, scenarios,
+ *                  missingFields, confidence, requiresConfirmation
+ * Unexpected top-level keys cause rejection (Requirements: 1.4).
+ *
  * @param {object} response - Response object to validate
  * @returns {object} Validated response (throws if invalid)
  */
 function validateInterpretQueryResponse(response) {
   const errors = [];
 
-  // Validate intent
+  // Reject unexpected top-level properties (Requirements: 1.4)
+  const responseKeys = Object.keys(response);
+  const unexpectedKeys = responseKeys.filter(k => !EXPECTED_INTERPRET_KEYS.includes(k));
+  if (unexpectedKeys.length > 0) {
+    errors.push(`unexpected top-level properties: ${unexpectedKeys.join(', ')}`);
+  }
+
+  // Validate intent (Requirements: 1.3)
   if (!response.intent || !ALLOWED_INTENTS.includes(response.intent)) {
     errors.push(`intent must be one of: ${ALLOWED_INTENTS.join(', ')}`);
   }
 
-  // Validate confidence score (0-1)
+  // Validate confidence score 0–1 (Requirements: 1.2)
   if (typeof response.confidence !== 'number' || response.confidence < 0 || response.confidence > 1) {
     errors.push('confidence must be a number between 0 and 1');
   }
 
-  // Validate clarificationNeeded is boolean
-  if (typeof response.clarificationNeeded !== 'boolean') {
-    errors.push('clarificationNeeded must be a boolean');
+  // Validate requiresConfirmation is boolean (Requirements: 1.2)
+  if (typeof response.requiresConfirmation !== 'boolean') {
+    errors.push('requiresConfirmation must be a boolean');
   }
 
-  // Validate clarificationPrompts is array if clarificationNeeded is true
-  if (response.clarificationNeeded && !Array.isArray(response.clarificationPrompts)) {
-    errors.push('clarificationPrompts must be an array when clarificationNeeded is true');
-  }
-
-  // Validate extractedParameters object
-  if (typeof response.extractedParameters !== 'object' || response.extractedParameters === null) {
-    errors.push('extractedParameters must be an object');
+  // Validate missingFields is an array of strings (Requirements: 1.2)
+  if (!Array.isArray(response.missingFields)) {
+    errors.push('missingFields must be an array');
   } else {
-    const params = response.extractedParameters;
-
-    // Validate productId if present (can be null or string)
-    if (params.productId !== undefined && params.productId !== null && typeof params.productId !== 'string') {
-      errors.push('productId must be a string or null');
+    const nonStringItems = response.missingFields.filter(item => typeof item !== 'string');
+    if (nonStringItems.length > 0) {
+      errors.push('missingFields must contain only strings');
     }
+  }
 
-    // Validate discount percent if present
-    if (params.discountPercent !== undefined && params.discountPercent !== null) {
-      if (typeof params.discountPercent !== 'number' || params.discountPercent < 0 || params.discountPercent > 100) {
-        errors.push('discountPercent must be a number between 0 and 100');
-      }
+  // Validate productId: string or null (Requirements: 1.2)
+  if (response.productId !== null && response.productId !== undefined && typeof response.productId !== 'string') {
+    errors.push('productId must be a string or null');
+  }
+
+  // Validate discountPercent: number 0–100 or null (Requirements: 1.2)
+  if (response.discountPercent !== null && response.discountPercent !== undefined) {
+    if (typeof response.discountPercent !== 'number' || response.discountPercent < 0 || response.discountPercent > 100) {
+      errors.push('discountPercent must be a number between 0 and 100, or null');
     }
+  }
 
-    // Validate discount fixed if present
-    if (params.discountFixed !== undefined && params.discountFixed !== null) {
-      if (typeof params.discountFixed !== 'number' || params.discountFixed < 0) {
-        errors.push('discountFixed must be a non-negative number');
-      }
+  // Validate quantity: positive integer or null (Requirements: 1.2)
+  if (response.quantity !== null && response.quantity !== undefined) {
+    if (
+      typeof response.quantity !== 'number' ||
+      !Number.isInteger(response.quantity) ||
+      response.quantity < 1
+    ) {
+      errors.push('quantity must be a positive integer or null');
     }
+  }
 
-    // Validate commission percent if present
-    if (params.commissionPercent !== undefined && params.commissionPercent !== null) {
-      if (typeof params.commissionPercent !== 'number' || params.commissionPercent < 0 || params.commissionPercent > 100) {
-        errors.push('commissionPercent must be a number between 0 and 100');
-      }
-    }
-
-    // Validate target margin percent if present
-    if (params.targetMarginPercent !== undefined && params.targetMarginPercent !== null) {
-      if (typeof params.targetMarginPercent !== 'number' || params.targetMarginPercent < 0 || params.targetMarginPercent > 100) {
-        errors.push('targetMarginPercent must be a number between 0 and 100');
-      }
-    }
-
-    // Validate promotion type if present
-    if (params.promotionType !== undefined && params.promotionType !== null) {
-      if (!ALLOWED_PROMOTION_TYPES.includes(params.promotionType)) {
-        errors.push(`promotionType must be one of: ${ALLOWED_PROMOTION_TYPES.filter(t => t).join(', ')}, or null`);
-      }
+  // Validate scenarios: array or null (Requirements: 1.2)
+  if (response.scenarios !== null && response.scenarios !== undefined) {
+    if (!Array.isArray(response.scenarios)) {
+      errors.push('scenarios must be an array or null');
     }
   }
 
@@ -400,6 +421,29 @@ function parseJSONResponse(text) {
 }
 
 /**
+ * Sanitise a user query before sending to Bedrock.
+ * - Strips ASCII control characters (0x00-0x1F, 0x7F)
+ * - Rejects queries longer than 500 characters
+ * @param {string} query
+ * @returns {string} cleaned query
+ * @throws {Error} with code QUERY_TOO_LONG if length > 500
+ * Requirements: 6.2
+ */
+function sanitiseQuery(query) {
+  // Strip control characters
+  const cleaned = query.replace(/[\x00-\x1F\x7F]/g, '');
+
+  if (cleaned.length > 500) {
+    const error = new Error('Query exceeds maximum length of 500 characters');
+    error.code = 'QUERY_TOO_LONG';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return cleaned;
+}
+
+/**
  * Interpret natural language query to extract structured scenario parameters
  * 
  * Uses Bedrock to understand user intent and extract:
@@ -419,7 +463,7 @@ function parseJSONResponse(text) {
  * @throws {Error} With appropriate error code if Bedrock fails
  */
 async function interpretQuery(client, query, options = {}) {
-  const { context = '', requestId = 'unknown', config = {} } = options;
+  const { context = '', previousScenario = null, requestId = 'unknown', config = {} } = options;
 
   // Validate input
   if (!query || typeof query !== 'string' || query.trim() === '') {
@@ -438,14 +482,17 @@ async function interpretQuery(client, query, options = {}) {
 
   const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
 
+  // Sanitise query: strip control characters, enforce 500-char limit (Requirements: 6.2)
+  const sanitisedQuery = sanitiseQuery(query);
+
   // System prompt is maintained in ./prompts.js (INTERPRET_QUERY_SYSTEM_PROMPT).
   // See prompts.js for full schema, examples, and versioning guidance.
   // Current prompt version: see PROMPT_VERSION in prompts.js.
   const systemPrompt = INTERPRET_QUERY_SYSTEM_PROMPT;
 
-  const userMessage = context 
-    ? `Previous context: ${context}\n\nNew query: ${query}`
-    : query;
+  const userMessage = previousScenario
+    ? `Previous scenario: ${JSON.stringify(previousScenario)}\n\nNew query: ${sanitisedQuery}`
+    : (context ? `Previous context: ${context}\n\nNew query: ${sanitisedQuery}` : sanitisedQuery);
 
   try {
     // Call Bedrock with retry logic
@@ -491,7 +538,14 @@ async function interpretQuery(client, query, options = {}) {
  * @throws {Error} With appropriate error code if Bedrock fails
  */
 async function explainResult(client, result, options = {}) {
-  const { tone = 'professional', requestId = 'unknown', config = {} } = options;
+  const {
+    tone = 'professional',       // kept for backward compat
+    responseStyle = null,        // new: 'short'|'beginner'|'detailed'|'business'
+    promotionContext = null,      // new: for 2x1 explanations
+    targetPriceContext = null,    // new: for target-price explanations
+    requestId = 'unknown',
+    config = {}
+  } = options;
 
   // Validate input
   if (!result || typeof result !== 'object') {
@@ -522,7 +576,17 @@ async function explainResult(client, result, options = {}) {
   // Current prompt version: see PROMPT_VERSION in prompts.js.
   const systemPrompt = EXPLAIN_RESULT_SYSTEM_PROMPT;
 
-  const userMessage = `Please explain this pricing simulation result:\n\n${JSON.stringify(result, null, 2)}`;
+  let userMessage = `Please explain this pricing simulation result:\n\n${JSON.stringify(result, null, 2)}`;
+
+  if (responseStyle) {
+    userMessage += `\n\nResponse style: ${responseStyle}`;
+  }
+  if (promotionContext) {
+    userMessage += `\n\nPromotion context: ${JSON.stringify(promotionContext, null, 2)}`;
+  }
+  if (targetPriceContext) {
+    userMessage += `\n\nTarget price context: ${JSON.stringify(targetPriceContext, null, 2)}`;
+  }
 
   try {
     // Call Bedrock with retry logic
@@ -553,6 +617,115 @@ async function explainResult(client, result, options = {}) {
 }
 
 /**
+ * Validate comparison response schema
+ *
+ * Required fields:
+ * - explanation: non-empty string
+ * - recommendation: non-empty string
+ * - winner: string or null (not undefined — explicitly null means tie)
+ *
+ * Requirements: 4.2, 6.1
+ *
+ * @param {object} response - Response object to validate
+ * @returns {object} Validated response (throws if invalid)
+ */
+function validateComparisonResponse(response) {
+  const errors = [];
+
+  // Validate explanation is a non-empty string
+  if (typeof response.explanation !== 'string' || response.explanation.trim() === '') {
+    errors.push('explanation must be a non-empty string');
+  }
+
+  // Validate recommendation is a non-empty string
+  if (typeof response.recommendation !== 'string' || response.recommendation.trim() === '') {
+    errors.push('recommendation must be a non-empty string');
+  }
+
+  // Validate winner: must be explicitly present (not undefined), and must be string or null
+  if (!Object.prototype.hasOwnProperty.call(response, 'winner')) {
+    errors.push('winner must be present (string or null)');
+  } else if (response.winner !== null && typeof response.winner !== 'string') {
+    errors.push('winner must be a string or null');
+  }
+
+  if (errors.length > 0) {
+    const error = new Error(`Invalid comparison response schema: ${errors.join('; ')}`);
+    error.code = 'INVALID_RESPONSE_SCHEMA';
+    error.errors = errors;
+    throw error;
+  }
+
+  return response;
+}
+
+/**
+ * Generate natural language comparison of multiple pricing scenarios
+ *
+ * Uses Bedrock to compare an array of Result_Contracts and identify the
+ * scenario with the best margin. Does NOT modify or recalculate any values.
+ *
+ * Uses the same 3-retry / 30 s timeout path as explainResult.
+ *
+ * @param {object} client - Bedrock client instance
+ * @param {Array<object>} scenarios - Array of Result_Contracts (at least two)
+ * @param {object} options - Options object
+ * @param {string} options.requestId - Request ID for tracing
+ * @param {object} options.config - Configuration object with bedrockModelId, etc.
+ * @returns {Promise<object>} Comparison result with explanation, recommendation, winner
+ * @throws {Error} With appropriate error code if input is invalid or Bedrock fails
+ *
+ * Requirements: 4.2, 6.1
+ */
+async function explainComparison(client, scenarios, options = {}) {
+  const { requestId = 'unknown', config = {} } = options;
+
+  // Validate input
+  if (!Array.isArray(scenarios) || scenarios.length < 2) {
+    const error = new Error('scenarios must be an array with at least two entries');
+    error.code = 'INVALID_INPUT';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (!client) {
+    const error = new Error('Bedrock client is required');
+    error.code = 'INVALID_INPUT';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
+  const systemPrompt = COMPARE_SCENARIOS_SYSTEM_PROMPT;
+  const userMessage = `Compare these pricing scenarios:\n\n${JSON.stringify(scenarios, null, 2)}`;
+
+  try {
+    // Call Bedrock with same retry/timeout path as explainResult
+    const responseText = await callBedrock(
+      client,
+      modelId,
+      systemPrompt,
+      userMessage,
+      requestId,
+      config
+    );
+
+    // Parse JSON response
+    const responseData = parseJSONResponse(responseText);
+
+    // Validate schema
+    return validateComparisonResponse(responseData);
+  } catch (error) {
+    // Re-throw with consistent error format
+    if (!error.code) {
+      error.code = 'EXPLAIN_COMPARISON_ERROR';
+      error.statusCode = error.statusCode || 500;
+    }
+    throw error;
+  }
+}
+
+/**
  * Log performance metrics to CloudWatch
  * 
  * Logs metrics such as latency, token usage, retry attempts, and status.
@@ -574,12 +747,15 @@ function logPerformanceMetric(metrics, config = {}) {
     tokensUsed = 0,
     attempt = 1,
     status = 'unknown',
-    errorCode = null
+    errorCode = null,
+    fallbackUsed = false,          // Requirements: 8.1
+    promptVersion = PROMPT_VERSION // Requirements: 6.3
   } = metrics;
 
   const environment = config.environment || 'dev';
 
   // Log in CloudWatch-friendly format (structured JSON)
+  // NOTE: do NOT add price, cost, margin, or productId here (Requirements: 6.3)
   console.log(JSON.stringify({
     type: 'BEDROCK_PERFORMANCE_METRIC',
     timestamp: new Date().toISOString(),
@@ -589,6 +765,8 @@ function logPerformanceMetric(metrics, config = {}) {
     attempt,
     status,
     errorCode,
+    fallbackUsed,
+    promptVersion,
     environment
   }));
 
@@ -609,10 +787,14 @@ module.exports = {
   callBedrock,
   interpretQuery,
   explainResult,
+  explainComparison,
+  sanitiseQuery,
   validateInterpretQueryResponse,
   validateExplainResultResponse,
+  validateComparisonResponse,
   parseJSONResponse,
   logPerformanceMetric,
+  EXPECTED_INTERPRET_KEYS,
 
   // Re-exported from ./prompts.js for callers that import from bedrockClient
   ALLOWED_INTENTS,

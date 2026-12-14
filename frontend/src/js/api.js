@@ -303,12 +303,26 @@ class APIClient {
    * Alias for interpretQuery() — task 10.1 naming convention.
    * Maps to POST /api/scenario/interpret.
    *
-   * @param {string} query
-   * @param {Object} [context={}]
+   * Accepts an optional `previousScenario` object so the backend can resolve
+   * relative references (e.g. "¿Y si en vez de 20 % hago 15 %?").
+   *
+   * Response shapes handled without throwing:
+   *   - Standard result (confidence ≥ 0.90, missingFields empty): Result_Contract
+   *   - `{ clarificationNeeded: true, clarificationQuestion, fallbackAvailable }` — ask user
+   *   - `{ requiresConfirmation: true, parameters, confirmationQuestion, fallbackAvailable }` — confirm before calc
+   *
+   * @param {string} query - Free-text user query
+   * @param {Object} [options={}]
+   * @param {string} [options.context=''] - Additional context string
+   * @param {Object|null} [options.previousScenario=null] - Last executed scenario for context inheritance
    * @returns {Promise<Object>}
    */
-  async interpretScenario(query, context = {}) {
-    return this._request('/api/scenario/interpret', 'POST', { query, context });
+  async interpretScenario(query, { context = '', previousScenario = null } = {}) {
+    const body = { query, context };
+    if (previousScenario !== null) {
+      body.previousScenario = previousScenario;
+    }
+    return this._request('/api/scenario/interpret', 'POST', body);
   }
 
   /**
@@ -318,11 +332,11 @@ class APIClient {
    * degrade gracefully and display only the numeric results.
    *
    * @param {Object} result - Result_Contract
-   * @param {string} [tone='professional'] - 'professional' | 'casual'
+   * @param {string} [responseStyle='business'] - 'business' | 'short' | 'beginner' | 'detailed'
    * @returns {Promise<Object>} { explanation: string }
    */
-  async explainResult(result, tone = 'professional') {
-    return this._request('/api/query/explain', 'POST', { result, tone });
+  async explainResult(result, responseStyle = 'business') {
+    return this._request('/api/query/explain', 'POST', { result, responseStyle });
   }
 
   // ─── Utility ─────────────────────────────────────────────────────────────

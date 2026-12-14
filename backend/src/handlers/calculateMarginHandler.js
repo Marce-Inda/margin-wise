@@ -192,6 +192,42 @@ function buildBaseOnlyResult(product, thresholds) {
   );
 }
 
+// ── Comparison mode ────────────────────────────────────────────────────────
+
+/**
+ * Run the calculation pipeline for a single scenario object merged with base fields.
+ *
+ * @param {object} scenarioBody - Merged body ({ productId, quantity?, ...scenarioFields })
+ * @param {object} product      - Already-loaded product record
+ * @param {object} thresholds   - Rentability thresholds
+ * @returns {object} Result_Contract
+ * @throws {Error} propagated from formula functions
+ */
+function runSingleScenario(scenarioBody, product, thresholds) {
+  const promotionType = resolvePromotionType(scenarioBody);
+
+  if (promotionType === null) {
+    return buildBaseOnlyResult(product, thresholds);
+  }
+
+  if (promotionType === 'simple_discount') {
+    const discountPercent = scenarioBody.discountPercent !== undefined ? scenarioBody.discountPercent : 0;
+    return simulateDiscountScenario(product, discountPercent, thresholds, classifyRentability);
+  }
+
+  if (promotionType === '2x1') {
+    return simulate2x1Promotion(product, thresholds, classifyRentability);
+  }
+
+  if (promotionType === 'target_margin') {
+    return findTargetPrice(product, scenarioBody.targetMarginPercent, thresholds, classifyRentability);
+  }
+
+  throw Object.assign(new Error(`Unsupported promotion type: ${promotionType}`), {
+    code: 'UNSUPPORTED_PROMOTION_TYPE'
+  });
+}
+
 // ── Handler ────────────────────────────────────────────────────────────────
 
 /**
@@ -278,7 +314,65 @@ async function handler(event, context) {
     // Fall back to defaults if env is not configured (e.g., local testing)
   }
 
-  // ── 5. Run the calculation ────────────────────────────────────────────────
+  // ── 5a. Comparison mode — activated only when scenarios array is present ──
+  if (Array.isArray(body.scenarios) && body.scenarios.length > 0) {
+    const results = [];
+
+    for (let i = 0; i < body.scenarios.length; i++) {
+      const scenarioOverride = body.scenarios[i];
+
+      // Build a merged body for this scenario: base fields + scenario-specific fields
+      const scenarioBody = {
+        productId: body.productId,
+        ...(body.quantity !== undefined && { quantity: body.quantity }),
+        ...scenarioOverride
+      };
+
+      // Validate the scenario's own inputs
+      const scenarioErrors = validateScenarioInputs(scenarioBody);
+      if (scenarioErrors) {
+        logInfo('calculateMarginHandler', 'comparison_scenario_validation_failed', requestId, { index: i });
+        return response(400, {
+          error: true,
+          code: 'VALIDATION_ERROR',
+          message: `Scenario ${i} failed validation`,
+          scenarioIndex: i,
+          errors: scenarioErrors
+        });
+      }
+
+      // Reject combo for the same reason as single-scenario path
+      if (scenarioBody.promotionType === 'combo') {
+        return response(400, {
+          error: true,
+          code: 'UNSUPPORTED_PROMOTION_TYPE',
+          message: `Scenario ${i}: promotion type "combo" is not supported by this endpoint. Use /simulate for combo promotions.`,
+          scenarioIndex: i
+        });
+      }
+
+      try {
+        const result = runSingleScenario(scenarioBody, product, thresholds);
+        results.push(result);
+      } catch (err) {
+        logError(err, 'calculateMarginHandler', requestId, `comparison_scenario_${i}_error`);
+        return response(400, {
+          error: true,
+          code: 'CALCULATION_ERROR',
+          message: `Scenario ${i} calculation failed: ${err.message || 'unexpected error'}`,
+          scenarioIndex: i
+        });
+      }
+    }
+
+    logInfo('calculateMarginHandler', 'comparison_complete', requestId, {
+      scenarioCount: results.length
+    });
+
+    return response(200, { scenarios: results });
+  }
+
+  // ── 5b. Single-scenario path (unchanged) ─────────────────────────────────
   const promotionType = resolvePromotionType(body);
 
   let result;

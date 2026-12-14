@@ -438,30 +438,19 @@ describe('renderResults()', () => {
 // renderComparisonTable — focused unit tests (Req-9)
 // ---------------------------------------------------------------------------
 
-describe('renderComparisonTable()', () => {
-  test('populates all 12 cells when given a complete result object', () => {
-    ui.renderComparisonTable(SAMPLE_RESULT);
+// ---------------------------------------------------------------------------
+// _renderSingleScenarioTable (internal helper called by renderResults) — Req-9
+// Tested indirectly via renderResults(); direct tests here validate the cells.
+// ---------------------------------------------------------------------------
 
-    const allCells = [
-      'base-precio', 'escenario-precio', 'delta-precio',
-      'base-costo',  'escenario-costo',  'delta-costo',
-      'base-ganancia','escenario-ganancia','delta-ganancia',
-      'base-margen', 'escenario-margen', 'delta-margen',
-    ];
-
-    allCells.forEach((id) => {
-      const cell = document.getElementById(id);
-      expect(cell.textContent.trim()).not.toBe('');
-    });
-  });
-
-  test('a zero delta cell gets class "delta--neutral"', () => {
+describe('_renderSingleScenarioTable() via renderResults()', () => {
+  test('a zero delta profit cell gets class "delta--neutral"', () => {
     const result = {
       ...SAMPLE_RESULT,
       delta: { profitPerUnit: 0, marginPoints: 0 },
     };
 
-    ui.renderComparisonTable(result);
+    ui.renderResults(result);
 
     const cell = document.getElementById('delta-ganancia');
     expect(cell.classList.contains('delta--neutral')).toBe(true);
@@ -473,15 +462,166 @@ describe('renderComparisonTable()', () => {
       delta: { profitPerUnit: 200, marginPoints: 5 },
     };
 
-    ui.renderComparisonTable(result);
+    ui.renderResults(result);
 
     const cell = document.getElementById('delta-ganancia');
     expect(cell.classList.contains('delta--positive')).toBe(true);
   });
+});
 
-  test('does nothing when result is null', () => {
-    // Should not throw
+// ---------------------------------------------------------------------------
+// renderComparisonTable — multi-scenario (Req-4.1 / task 13.2)
+// ---------------------------------------------------------------------------
+
+/** Two Result_Contracts that share the same base, with distinct scenario values. */
+const SCENARIO_A = {
+  ...SAMPLE_RESULT,
+  label: 'Descuento 10%',
+  scenario: { price: 2250, cost: 1350, profit: 900, marginPercent: 40 },
+  delta: { profitPerUnit: -250, marginPoints: -6 },
+};
+
+const SCENARIO_B = {
+  ...SAMPLE_RESULT,
+  label: 'Descuento 20%',
+  scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: 32.5 },
+  delta: { profitPerUnit: -500, marginPoints: -13.5 },
+};
+
+describe('renderComparisonTable()', () => {
+  test('renders a table element inside section-resultados', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.querySelector('table')).not.toBeNull();
+  });
+
+  test('makes section-resultados visible', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+
+  test('renders three columns: Base + two scenarios', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    // Header row: Métrica, Base, Escenario 1, Escenario 2 (4 cells)
+    const headerCells = section.querySelectorAll('thead th');
+    expect(headerCells).toHaveLength(4);
+  });
+
+  test('each data row has 4 cells (1 label + base + 2 scenarios)', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const bodyRows = section.querySelectorAll('tbody tr');
+    bodyRows.forEach((row) => {
+      // th (label) + td base + td scenario × 2
+      expect(row.querySelectorAll('th,td')).toHaveLength(4);
+    });
+  });
+
+  test('renders all required rows: Precio, Costo, Ganancia, Margen, Δ Ganancia', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const rowLabels = Array.from(section.querySelectorAll('tbody th')).map((th) => th.textContent.trim());
+
+    expect(rowLabels).toContain('Precio');
+    expect(rowLabels).toContain('Costo');
+    expect(rowLabels).toContain('Ganancia');
+    expect(rowLabels).toContain('Margen');
+    // Delta row uses HTML entity; just check it starts with Δ or the encoded version
+    expect(rowLabels.some((l) => l.includes('Ganancia') && rowLabels.indexOf(l) > 0)).toBe(true);
+  });
+
+  test('winning column header has class "scenario-winner"', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], 'Descuento 10%');
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBeGreaterThanOrEqual(1);
+    expect(winners[0].getAttribute('aria-label')).toContain('mejor opción');
+  });
+
+  test('no column marked winner when winner is null (tie)', () => {
+    ui.renderComparisonTable([SCENARIO_A, SCENARIO_B], null);
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners).toHaveLength(0);
+  });
+
+  test('does nothing when scenarios array has fewer than 2 entries', () => {
+    const before = document.getElementById('section-resultados').innerHTML;
+    ui.renderComparisonTable([SCENARIO_A], 'Descuento 10%');
+    const after = document.getElementById('section-resultados').innerHTML;
+    expect(after).toBe(before);
+  });
+
+  test('does nothing when called with null', () => {
     expect(() => ui.renderComparisonTable(null)).not.toThrow();
+  });
+
+  // ── Task 13.3 — explicit fixture-based tests (Req-4.1) ───────────────────
+
+  /**
+   * Helpers local to this describe block.
+   * makeScenario(margin) builds a minimal Result_Contract.
+   */
+  function makeScenario(margin) {
+    return {
+      base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: margin },
+      classification: 'profitable_reduced_margin',
+      delta: { profitPerUnit: -500, marginPoints: -13.5 },
+      formulaVersion: '1.0',
+    };
+  }
+
+  const TWO_SCENARIOS = [makeScenario(32.5), makeScenario(20)];
+
+  test('table with 2 scenarios has 3 <th> column headers (Base + 2 scenario columns)', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    // Header row: Métrica | Base | Scenario 1 | Scenario 2 → 4 <th> total
+    // The task counts "column headers" excluding the row-label header, so Base + 2 = 3
+    const headerThs = section.querySelectorAll('thead th');
+    // Total headers = 4; excluding "Métrica" leaves 3 column data headers
+    expect(headerThs.length - 1).toBe(3);
+  });
+
+  test('table contains rows for each of the 5 metrics', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    const rowHeaders = Array.from(section.querySelectorAll('tbody th[scope="row"]'));
+    expect(rowHeaders.length).toBe(5);
+  });
+
+  test('when winner is non-null, one scenario column <th> has class scenario-winner', () => {
+    // Label the first scenario so we can identify the winner
+    const scenarios = [
+      { ...TWO_SCENARIOS[0], label: 'Opción A' },
+      { ...TWO_SCENARIOS[1], label: 'Opción B' },
+    ];
+    ui.renderComparisonTable(scenarios, 'Opción A');
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBe(1);
+    expect(winners[0].getAttribute('aria-label')).toContain('mejor opción');
+  });
+
+  test('when winner is null (tie), no column has class scenario-winner', () => {
+    ui.renderComparisonTable(TWO_SCENARIOS, null);
+
+    const section = document.getElementById('section-resultados');
+    const winners = section.querySelectorAll('th.scenario-winner');
+    expect(winners.length).toBe(0);
   });
 });
 
@@ -665,5 +805,168 @@ describe('focusResults()', () => {
 
   test('does not throw when called without results being visible', () => {
     expect(() => ui.focusResults()).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renderClarificationQuestion — Req-2.2
+// ---------------------------------------------------------------------------
+
+describe('renderClarificationQuestion()', () => {
+  test('creates form #form-clarification-answer in the DOM', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const form = document.getElementById('form-clarification-answer');
+    expect(form).not.toBeNull();
+  });
+
+  test('creates input #input-clarification-answer in the DOM', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const input = document.getElementById('input-clarification-answer');
+    expect(input).not.toBeNull();
+  });
+
+  test('form contains a submit button', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const form = document.getElementById('form-clarification-answer');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    expect(submitBtn).not.toBeNull();
+  });
+
+  test('wrapper panel has aria-live="polite"', () => {
+    ui.renderClarificationQuestion('¿Qué producto querés simular?');
+
+    const panel = document.querySelector('[aria-live="polite"].clarification-panel, .clarification-panel[aria-live="polite"]');
+    // The wrapper div has aria-live="polite"
+    const liveEl = document.querySelector('.clarification-panel');
+    expect(liveEl).not.toBeNull();
+    expect(liveEl.getAttribute('aria-live')).toBe('polite');
+  });
+
+  test('question text appears in the rendered HTML', () => {
+    const question = '¿Cuál es el descuento que querés aplicar?';
+    ui.renderClarificationQuestion(question);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.textContent).toContain(question);
+  });
+
+  test('makes the results section visible', () => {
+    ui.renderClarificationQuestion('¿Alguna pregunta?');
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renderConfirmationRequest — Req-2.3
+// ---------------------------------------------------------------------------
+
+describe('renderConfirmationRequest()', () => {
+  const SAMPLE_PARAMS = {
+    productId: 'cafe_mediano',
+    discountPercent: 20,
+    intent: 'simulate_discount',
+    quantity: null, // null — must NOT be rendered
+  };
+
+  test('creates #btn-confirm-parameters in the DOM', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const btn = document.getElementById('btn-confirm-parameters');
+    expect(btn).not.toBeNull();
+  });
+
+  test('creates #btn-cancel-confirmation in the DOM', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const btn = document.getElementById('btn-cancel-confirmation');
+    expect(btn).not.toBeNull();
+  });
+
+  test('non-null parameters are rendered as dt/dd pairs', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const dtElements = document.querySelectorAll('.confirmation-parameters dt');
+    expect(dtElements.length).toBeGreaterThan(0);
+  });
+
+  test('null parameter values are NOT rendered', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    // "quantity" is null — its label "Cantidad" should not appear
+    const dl = document.querySelector('.confirmation-parameters');
+    expect(dl.textContent).not.toContain('Cantidad');
+  });
+
+  test('wrapper panel has aria-live="polite"', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const panel = document.querySelector('.confirmation-panel');
+    expect(panel).not.toBeNull();
+    expect(panel.getAttribute('aria-live')).toBe('polite');
+  });
+
+  test('makes the results section visible', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.hidden).toBe(false);
+  });
+
+  test('custom question text appears in the rendered HTML', () => {
+    const question = '¿Confirmás estos parámetros?';
+    ui.renderConfirmationRequest(SAMPLE_PARAMS, question);
+
+    const section = document.getElementById('section-resultados');
+    expect(section.textContent).toContain(question);
+  });
+
+  test('productId parameter value appears as a <dd>', () => {
+    ui.renderConfirmationRequest(SAMPLE_PARAMS);
+
+    const dds = Array.from(document.querySelectorAll('.confirmation-parameters dd'));
+    const values = dds.map((dd) => dd.textContent);
+    expect(values).toContain('cafe_mediano');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renderResponseStylePicker — Req-3.1
+// ---------------------------------------------------------------------------
+
+describe('renderResponseStylePicker()', () => {
+  test('renders all four style radio buttons', () => {
+    ui.renderResponseStylePicker();
+
+    expect(document.querySelector('input[type="radio"][value="business"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="short"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="beginner"]')).not.toBeNull();
+    expect(document.querySelector('input[type="radio"][value="detailed"]')).not.toBeNull();
+  });
+
+  test('"business" radio is checked by default', () => {
+    ui.renderResponseStylePicker();
+
+    const businessRadio = document.querySelector('input[type="radio"][value="business"]');
+    expect(businessRadio.checked).toBe(true);
+  });
+
+  test('a <fieldset> element is present', () => {
+    ui.renderResponseStylePicker();
+
+    const fieldset = document.querySelector('fieldset.response-style-picker');
+    expect(fieldset).not.toBeNull();
+  });
+
+  test('a <legend> element is present for accessible group label', () => {
+    ui.renderResponseStylePicker();
+
+    const legend = document.querySelector('fieldset.response-style-picker legend');
+    expect(legend).not.toBeNull();
+    expect(legend.textContent.trim()).not.toBe('');
   });
 });
