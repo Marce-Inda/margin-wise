@@ -1,10 +1,8 @@
 # MarginWise — Guion de demo
 
-Esta guía no requiere configuración local. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) en cualquier navegador.
+Esta guía no requiere configuración local. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) en cualquier navegador. La web calcula en el navegador; no requiere backend ni conexión a IA.
 
-> **Nota sobre los modos:** en Modo Manual (Amplify sin backend), el formulario de simulación manual está visible desde el inicio. El campo de consulta en lenguaje natural requiere el Modo AWS con backend desplegado (issue #6). Todos los pasos de esta guía funcionan en Modo Manual.
->
-> **Estado de la versión publicada:** la URL de Amplify puede no estar sirviendo la versión actual de `main`. La última versión pública verificada usaba `js/local.js` y no tenía campo de cantidad en el formulario. La versión actual en `main` usa `js/engine.bundle.js` y `js/manualClient.js`, con campos de cantidad por tipo de escenario. Si los pasos de cantidad no funcionan en Amplify, usá la verificación local: `cd frontend && npm run dev`.
+> **Nota sobre los modos:** en Modo Manual (Amplify), el formulario de simulación manual está visible desde el inicio. El campo de consulta en lenguaje natural requiere Modo AWS con Bedrock operativo (actualmente bloqueado por límite de cuota). Todos los pasos de esta guía funcionan en Modo Manual.
 
 ---
 

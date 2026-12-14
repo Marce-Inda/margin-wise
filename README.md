@@ -4,29 +4,27 @@ A price and promotion simulator for small businesses. MarginWise lets owners loa
 
 **Core principle:** the app calculates exact financial results; AI explains and helps interpret them. Amazon Bedrock (Claude) only handles natural language and plain-language explanations. Every margin calculation is deterministic, transparent, and verifiable.
 
+**Repositorio:** [https://github.com/Marce-Inda/margin-wise](https://github.com/Marce-Inda/margin-wise)
+
 ---
 
 ## Estado del proyecto
 
 **🟢 Demo en vivo:** [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/)
 
-La versión publicada en Amplify funciona en **Modo Manual**: todas las simulaciones se ejecutan en el navegador usando el motor local (`engine.bundle.js` + `ManualClient`). No requiere backend ni credenciales AWS.
+La web está publicada en AWS Amplify por subida manual de ZIP. Todas las simulaciones se ejecutan en el navegador; no hay conexión al backend ni a ningún servicio de IA. Incluye un asistente guiado basado en reglas (sin IA) para descuento porcentual y 2×1.
 
 | Modo | Estado | Qué funciona |
 |------|--------|-------------|
-| **Modo Manual** | 🟢 Operativo (Amplify) | Descuento, 2×1, combo, margen objetivo |
-| **Modo AWS** | 🔵 Requiere despliegue | Agrega consulta en lenguaje natural (Bedrock), catálogo en DynamoDB y API Gateway |
-
-> **Nota sobre la versión publicada vs. main local:** la última comprobación pública observó la URL de Amplify en modo manual con `js/local.js` y un formulario sin campo de cantidad. Ese estado es distinto al de `main` local, que usa `js/engine.bundle.js` y `js/manualClient.js` con campos de cantidad por tipo de escenario, y tiene corregido el bug del lector de `FormData`. No hay confirmación de que Amplify esté configurado con conexión automática a GitHub ni de que sirva el estado actual de `main`; para comprobarlo hace falta ejecutar un despliegue autorizado y verificar la URL pública. La verificación rápida de los 30 cafés aplica únicamente a la versión local corregida. Ver [HACKATHON.md](HACKATHON.md) para el detalle del estado por capacidad.
+| **Modo Manual (navegador)** | 🟢 Operativo (Amplify) | Descuento, 2×1, combo, margen objetivo, asistente guiado |
+| **Modo AWS** | 🔵 Backend desplegado; IA no verificada | Catálogo en DynamoDB activo (3 productos); Bedrock falla por límite de cuota |
 
 Para el guion de demo con valores exactos verificables, ver [DEMO.md](DEMO.md).
 Para la narrativa del hackatón y la tabla de capacidades, ver [HACKATHON.md](HACKATHON.md).
 
-### Verificación rápida (versión local corregida)
+### Verificación rápida
 
-Los valores siguientes aplican a la versión local tras los arreglos de este ciclo. Para verificar en Amplify es necesario desplegar primero y confirmar que se sirve la versión actual de `main`.
-
-1. Levantá el frontend local: `cd frontend && npm run dev` (abre `http://localhost:8000`)
+1. Abrí [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) en cualquier navegador.
 2. Seleccioná **Café Mediano** en la lista de productos.
 3. Elegí **Promoción 2×1** e ingresá cantidad **30**.
 4. Hacé clic en **Calcular escenario**.
@@ -79,11 +77,11 @@ Los valores siguientes aplican a la versión local tras los arreglos de este cic
 
 | Layer | Technology |
 |-------|-----------|
-| Backend compute | AWS Lambda (Node.js 18) |
+| Backend compute | AWS Lambda (Node.js 22) |
 | API | Amazon API Gateway (REST) |
 | Database | Amazon DynamoDB |
-| AI / NLP | Amazon Bedrock (Claude 3 Haiku) |
-| Frontend hosting | Amazon S3 + CloudFront (or AWS Amplify) |
+| AI / NLP | Amazon Bedrock (Claude Haiku 4.5 — `eu.anthropic.claude-haiku-4-5-20251001-v1:0`) |
+| Frontend hosting | AWS Amplify Hosting (subida manual de ZIP) |
 | Infrastructure as Code | AWS SAM (`backend/template.yaml`) |
 | Monitoring | Amazon CloudWatch |
 
@@ -92,7 +90,6 @@ Los valores siguientes aplican a la versión local tras los arreglos de este cic
 | Function | Purpose | Deterministic |
 |----------|---------|:---:|
 | `listProducts` | Fetch product catalog | ✓ |
-| `createProduct` | Add a product | ✓ |
 | `calculateMargin` | Compute cost, profit, margin | ✓ |
 | `simulatePromotion` | Apply discount or promotion logic | ✓ |
 | `interpretScenario` | Parse natural language via Bedrock | — |
@@ -104,7 +101,7 @@ Los valores siguientes aplican a la versión local tras los arreglos de este cic
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Node.js | ≥ 18 | Lambda runtime; also used for local tests |
+| Node.js | ≥ 22 | Lambda runtime; also used for local tests |
 | npm | ≥ 9 | Installed with Node.js |
 | AWS CLI | ≥ 2 | Authentication and resource management |
 | AWS SAM CLI | ≥ 1.90 | Local Lambda emulation and deployment |
@@ -126,7 +123,7 @@ docker ps                 # Docker daemon is running
 
 ```bash
 # 1. Clone the repository
-git clone <repo-url>
+git clone https://github.com/Marce-Inda/margin-wise.git
 cd margin-wise
 
 # 2. Install backend dependencies
@@ -179,14 +176,12 @@ margin-wise/
 │   ├── src/
 │   │   ├── index.html             # Single-page application shell
 │   │   ├── css/                   # Design tokens, accessibility styles, layout
-│   │   ├── js/                    # API client, UI controller, formatters, app entry
+│   │   ├── js/                    # API client, UI controller, formatters, guided assistant, app entry
 │   │   └── data/
 │   │       └── products.json      # Fallback product catalog (used offline)
 │   ├── tests/
 │   ├── package.json
 │   └── README.md                  # Frontend setup and deployment guide
-│
-├── infra/                         # Infrastructure as Code (Terraform / CloudFormation)
 │
 ├── scripts/                       # Deployment and utility scripts
 │   ├── deploy-backend.sh          # SAM build + deploy
@@ -194,9 +189,9 @@ margin-wise/
 │   ├── load-test-data.sh          # Load synthetic demo products into DynamoDB
 │   └── local-dev.sh               # Local development setup
 │
+├── .kiro/                         # Kiro configuration (specs, steering, hooks, skills)
 ├── .env.example                   # Environment variable template (safe to commit)
-├── README.md                      # This file
-└── LICENSE
+└── README.md                      # This file
 ```
 
 ---
@@ -211,9 +206,9 @@ cp .env.example .env
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AWS_REGION` | `us-east-1` | Region for all AWS resources |
+| `AWS_REGION` | `us-east-1` | Region for all AWS resources (backend deployed in `eu-north-1`) |
 | `DYNAMODB_TABLE_NAME` | `marginwise-products-mvp` | Products table name |
-| `BEDROCK_MODEL_ID` | `anthropic.claude-3-haiku-20240307-v1:0` | Model for NLP and explanations |
+| `BEDROCK_MODEL_ID` | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Model for NLP and explanations |
 | `FRONTEND_URL` | `http://localhost:3000` | CORS-allowed frontend origin |
 | `RENTABILITY_THRESHOLD_SAFE` | `40` | Margin % at or above = `profitable` |
 | `RENTABILITY_THRESHOLD_CAUTION` | `20` | Margin % at or above = `profitable_reduced_margin` |
@@ -238,11 +233,11 @@ cd backend
 sam local start-api --port 3000
 ```
 
-The API is available at `http://localhost:3000`. All six endpoints respond the same way they do in AWS.
+The API is available at `http://localhost:3000`. All API endpoints respond the same way they do in AWS.
 
-> **First run:** SAM downloads a Docker image for Node.js 18. This takes a few minutes; subsequent starts are fast.
+> **First run:** SAM downloads a Docker image for Node.js 22. This takes a few minutes; subsequent starts are fast.
 
-Deterministic functions (`listProducts`, `calculateMargin`, `simulatePromotion`, `createProduct`) work without Bedrock credentials. Only `interpretScenario` and `explainResult` require real AWS Bedrock access.
+Deterministic functions (`listProducts`, `calculateMargin`, `simulatePromotion`) work without Bedrock credentials. Only `interpretScenario` and `explainResult` require real AWS Bedrock access.
 
 ### Frontend
 
@@ -265,7 +260,7 @@ After starting the local API, seed the DynamoDB table (or local DynamoDB) with t
 
 ## Running Tests
 
-**Backend:**
+**Backend (983 tests):**
 
 ```bash
 cd backend
@@ -274,7 +269,7 @@ npm run test:watch      # re-run on file changes
 npm run test:coverage   # generate coverage report
 ```
 
-**Frontend:**
+**Frontend (239 tests):**
 
 ```bash
 cd frontend
@@ -289,7 +284,9 @@ All financial formula tests run against known inputs with expected outputs. If a
 
 ### First-time setup
 
-1. **Enable Bedrock model access** in the AWS console under Amazon Bedrock → Model access. Enable the model that matches `BEDROCK_MODEL_ID` (default: Claude 3 Haiku).
+> **Demo actual:** la web publicada en [https://margin-wise-web.amplify.app/](https://margin-wise-web.amplify.app/) se desplegó en AWS Amplify por subida manual de ZIP, sin conexión automática al repositorio.
+
+1. **Enable Bedrock model access** in the AWS console under Amazon Bedrock → Model access. Enable the model that matches `BEDROCK_MODEL_ID` (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`). Note: the backend is deployed in `eu-north-1`; Bedrock access is currently limited by quota and has not been verified end-to-end.
 
 2. **Create an S3 bucket** for SAM artifacts (replace `<your-bucket>`):
 
@@ -390,6 +387,17 @@ Thresholds are set via environment variables (`RENTABILITY_THRESHOLD_SAFE`, `REN
 | `unprofitable` | margin < 20% | ✗ Not recommended |
 
 Default thresholds (40% / 20%) can be overridden at deploy time via SAM parameters or environment variables.
+
+---
+
+## Uso de Kiro
+
+El proyecto usa [Kiro IDE](https://kiro.dev) como entorno de desarrollo. La carpeta `.kiro/` contiene la configuración verificable:
+
+- **`.kiro/steering/`**: cuatro archivos de reglas de desarrollo (`product.md`, `tech.md`, `structure.md`, `documentation-maintenance.md`). Definen el stack, la arquitectura, las convenciones de código y los criterios de documentación.
+- **`.kiro/specs/`**: cuatro specs con documentos de requisitos, diseño o tareas: `marginwise-mvp`, `marginwise-mvp-design`, `marginwise-hackathon` y `marginwise-delivery`.
+- **`.kiro/hooks/`**: dos hooks automáticos (`close-issues-after-spec-task.json`, `update-docs-after-spec-task.json`) que se activan al completar tareas de un spec.
+- **`.kiro/skills/`**: dos skills instaladas: `actualizar-documentacion` y `cerrar-issues`.
 
 ---
 
