@@ -1,8 +1,8 @@
 # MarginWise
 
-A price and promotion simulator for small businesses. MarginWise lets owners load products with real costs, test discounts and promotions, and immediately see whether a promotion still makes money — with clear numbers, not guesses.
+A price and promotion simulator for small businesses. MarginWise lets users test discounts and promotions and immediately see whether an offer still makes money, with clear numbers, not guesses. The current demo uses a sample coffee shop catalog with three products and their costs.
 
-**Core principle:** the app calculates exact financial results; AI explains and helps interpret them. Amazon Bedrock (Claude) only handles natural language and plain-language explanations. Every margin calculation is deterministic, transparent, and verifiable.
+**Core principle:** the app calculates exact financial results; AI is designed to explain and help interpret them. Amazon Bedrock (Claude) is intended to handle only natural language and plain-language explanations. This integration is not yet verified due to a quota limit, and the live demo runs without AI. Every margin calculation is deterministic, transparent, and verifiable.
 
 **Repositorio:** [https://github.com/Marce-Inda/margin-wise](https://github.com/Marce-Inda/margin-wise)
 
