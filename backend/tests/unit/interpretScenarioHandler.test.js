@@ -747,3 +747,123 @@ describe('handler — previousScenario context forwarding', () => {
     expect(body2.discountPercent).toBe(30);
   });
 });
+
+// ── Task 12.2 — compare_scenarios routing tests ───────────────────────────
+// Validates: Requirements 4.3, 4.4
+
+describe('handler — compare_scenarios routing', () => {
+  const COMPARE_INTERPRETATION = {
+    intent: 'compare_scenarios',
+    productId: 'cafe_mediano',
+    discountPercent: null,
+    quantity: 30,
+    scenarios: [
+      { type: 'discount', discountPercent: 15 },
+      { type: 'two_for_one' }
+    ],
+    missingFields: [],
+    confidence: 0.95,
+    requiresConfirmation: false
+  };
+
+  const SCENARIO_RESULT_1 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2125, cost: 1350, profit: 775, marginPercent: 36.47 },
+    classification: 'profitable_reduced_margin',
+    delta: { profitPerUnit: -375, marginPoints: -9.53 },
+    formulaVersion: '1.0'
+  };
+
+  const SCENARIO_RESULT_2 = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2500, cost: 2700, profit: -200, marginPercent: -8 },
+    classification: 'unprofitable',
+    delta: { profitPerUnit: -1350, marginPoints: -54 },
+    formulaVersion: '1.0'
+  };
+
+  const SCENARIO_RESULT_TIE = {
+    base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+    scenario: { price: 2125, cost: 1350, profit: 775, marginPercent: 36.47 },
+    classification: 'profitable_reduced_margin',
+    delta: { profitPerUnit: -375, marginPoints: -9.53 },
+    formulaVersion: '1.0'
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    bedrockClient.initializeBedrockClient.mockReturnValue(MOCK_CONFIG);
+    bedrockClient.explainResult.mockResolvedValue(MOCK_EXPLANATION);
+    createDynamoDBClient.mockReturnValue({
+      listProducts: jest.fn().mockResolvedValue(MOCK_PRODUCTS)
+    });
+  });
+
+  // 4.3 — Two scenarios with different margins returns the correct winner
+  test('two scenarios with different margins returns correct winner', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue(COMPARE_INTERPRETATION);
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenarios: [SCENARIO_RESULT_1, SCENARIO_RESULT_2] })
+    });
+    bedrockClient.explainComparison.mockResolvedValue({
+      explanation: 'The 15% discount maintains a positive margin while 2x1 results in a loss.',
+      recommendation: 'Use the 15% discount.',
+      winner: 'discount'
+    });
+
+    const res = await handler(makeEvent({ query: 'compare 15% discount vs 2x1 for café mediano' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.intent).toBe('compare_scenarios');
+    expect(body.scenarios).toHaveLength(2);
+    expect(body.winner).toBe('discount');
+    expect(typeof body.explanation).toBe('string');
+    expect(body.explanation.length).toBeGreaterThan(0);
+    expect(calculateMargin).toHaveBeenCalledTimes(1);
+  });
+
+  // 4.3 — Two scenarios with identical margins sets winner: null
+  test('two scenarios with identical margins sets winner: null', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue(COMPARE_INTERPRETATION);
+    calculateMargin.mockResolvedValue({
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenarios: [SCENARIO_RESULT_TIE, SCENARIO_RESULT_TIE] })
+    });
+    bedrockClient.explainComparison.mockResolvedValue({
+      explanation: 'Both scenarios produce the same margin.',
+      recommendation: 'Either option works equally.',
+      winner: null
+    });
+
+    const res = await handler(makeEvent({ query: 'compare two identical promotions' }), makeContext());
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.intent).toBe('compare_scenarios');
+    expect(body.winner).toBeNull();
+    expect(calculateMargin).toHaveBeenCalledTimes(1);
+  });
+
+  // 4.4 — One failing scenario aborts the comparison with HTTP 400
+  test('calculateMargin returning 400 aborts comparison and propagates HTTP 400', async () => {
+    bedrockClient.interpretQuery.mockResolvedValue(COMPARE_INTERPRETATION);
+    calculateMargin.mockResolvedValue({
+      statusCode: 400,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error: 'INVALID_PARAMS', scenarioIndex: 1 })
+    });
+
+    const res = await handler(makeEvent({ query: 'compare bad scenarios' }), makeContext());
+
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body);
+    expect(body.error).toBe('INVALID_PARAMS');
+    expect(body.scenarioIndex).toBe(1);
+    // explainComparison must not be called when calculation fails
+    expect(bedrockClient.explainComparison).not.toHaveBeenCalled();
+  });
+});
