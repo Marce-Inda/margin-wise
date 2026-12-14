@@ -16,8 +16,10 @@ const {
   callBedrock,
   interpretQuery,
   explainResult,
+  explainComparison,
   validateInterpretQueryResponse,
   validateExplainResultResponse,
+  validateComparisonResponse,
   parseJSONResponse,
   ALLOWED_INTENTS,
   ALLOWED_PROMOTION_TYPES,
@@ -994,6 +996,148 @@ describe('bedrockClient', () => {
       }
 
       expect(mockClient.send).toHaveBeenCalledTimes(queries.length);
+    });
+  });
+
+  // ============================================================================
+  // explainComparison Tests
+  // ============================================================================
+
+  describe('explainComparison', () => {
+    // Two minimal Result_Contracts used across tests
+    const scenarioA = {
+      base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      scenario: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      classification: 'profitable',
+      delta: { profitPerUnit: 0, marginPoints: 0 }
+    };
+
+    const scenarioB = {
+      base: { price: 2500, cost: 1350, profit: 1150, marginPercent: 46 },
+      scenario: { price: 2000, cost: 1350, profit: 650, marginPercent: 32.5 },
+      classification: 'profitable_reduced_margin',
+      delta: { profitPerUnit: -500, marginPoints: -13.5 }
+    };
+
+    it('should call Bedrock and return validated comparison for a valid array of Result_Contracts', async () => {
+      // Requirements: 4.2, 6.1
+      const responseData = {
+        explanation: 'Scenario A has a higher margin of 46% vs 32.5%.',
+        recommendation: 'Choose scenario A for better profitability.',
+        winner: 'simple_discount'
+      };
+
+      mockClient.send.mockResolvedValueOnce({
+        body: JSON.stringify({
+          content: [{ text: JSON.stringify(responseData) }],
+          usage: { output_tokens: 15 }
+        })
+      });
+
+      const result = await explainComparison(mockClient, [scenarioA, scenarioB], {
+        requestId: 'req-compare-1',
+        config: mockConfig
+      });
+
+      expect(result.explanation).toBe(responseData.explanation);
+      expect(result.recommendation).toBe(responseData.recommendation);
+      expect(result.winner).toBe('simple_discount');
+      expect(mockClient.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('should return null winner when scenarios are tied', async () => {
+      // Requirements: 4.2, 6.1
+      const responseData = {
+        explanation: 'Both scenarios yield the same margin.',
+        recommendation: 'Either option is equally viable.',
+        winner: null
+      };
+
+      mockClient.send.mockResolvedValueOnce({
+        body: JSON.stringify({
+          content: [{ text: JSON.stringify(responseData) }],
+          usage: { output_tokens: 12 }
+        })
+      });
+
+      const result = await explainComparison(mockClient, [scenarioA, scenarioA], {
+        requestId: 'req-compare-tie',
+        config: mockConfig
+      });
+
+      expect(result.winner).toBeNull();
+    });
+
+    it('should throw INVALID_INPUT without calling Bedrock when array has only 1 scenario', async () => {
+      // Requirements: 4.2
+      await expect(
+        explainComparison(mockClient, [scenarioA], {
+          requestId: 'req-compare-single',
+          config: mockConfig
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+      expect(mockClient.send).not.toHaveBeenCalled();
+    });
+
+    it('should throw INVALID_INPUT without calling Bedrock for empty array', async () => {
+      await expect(
+        explainComparison(mockClient, [], {
+          requestId: 'req-compare-empty',
+          config: mockConfig
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+      expect(mockClient.send).not.toHaveBeenCalled();
+    });
+
+    it('should throw INVALID_INPUT when client is not provided', async () => {
+      await expect(
+        explainComparison(null, [scenarioA, scenarioB], {
+          requestId: 'req-compare-noclient',
+          config: mockConfig
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    });
+
+    it('should return a graceful error (no unhandled rejection) on Bedrock timeout', async () => {
+      // Requirements: 4.2, 6.1
+      const timeoutError = new Error('Bedrock API call timed out after 30 seconds');
+      timeoutError.code = 'BEDROCK_TIMEOUT';
+      timeoutError.statusCode = 504;
+
+      mockClient.send.mockRejectedValueOnce(timeoutError);
+
+      const rejection = await explainComparison(mockClient, [scenarioA, scenarioB], {
+        requestId: 'req-compare-timeout',
+        config: mockConfig
+      }).catch(err => err);
+
+      expect(rejection).toBeInstanceOf(Error);
+      expect(rejection.code).toBe('BEDROCK_TIMEOUT');
+    });
+
+    it('should throw INVALID_RESPONSE_SCHEMA when winner field is missing', async () => {
+      // Requirements: 4.2, 6.1
+      const responseData = {
+        explanation: 'Some comparison explanation.',
+        recommendation: 'Some recommendation.'
+        // winner intentionally absent
+      };
+
+      mockClient.send.mockResolvedValueOnce({
+        body: JSON.stringify({
+          content: [{ text: JSON.stringify(responseData) }],
+          usage: { output_tokens: 10 }
+        })
+      });
+
+      await expect(
+        explainComparison(mockClient, [scenarioA, scenarioB], {
+          requestId: 'req-compare-nowinner',
+          config: mockConfig
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_RESPONSE_SCHEMA' });
     });
   });
 

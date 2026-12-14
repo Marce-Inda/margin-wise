@@ -32,7 +32,7 @@
 
 'use strict';
 
-const { initializeBedrockClient, interpretQuery, explainResult } = require('../lib/bedrockClient');
+const { initializeBedrockClient, interpretQuery, explainResult, explainComparison } = require('../lib/bedrockClient');
 const { createDynamoDBClient } = require('../lib/dynamodbClient');
 const { handler: calculateMargin } = require('./calculateMarginHandler');
 const {
@@ -449,6 +449,76 @@ async function handler(event, context) {
 
   // ── 6e. confidence ≥ 0.90 → proceed to calculation ───────────────────────
   logInfo('interpretScenarioHandler', 'routing_execute', requestId, { confidence });
+
+  // ── 7a. compare_scenarios intent — comparison mode ───────────────────────
+  if (interpretation.intent === 'compare_scenarios') {
+    const scenariosInput = interpretation.scenarios;
+
+    if (!Array.isArray(scenariosInput) || scenariosInput.length < 2) {
+      return response(400, {
+        error: true,
+        code: 'INVALID_COMPARISON',
+        message: 'compare_scenarios requires at least two scenarios in the scenarios array'
+      });
+    }
+
+    // Build the comparison request body for calculateMarginHandler
+    const comparisonBody = {
+      productId: extractedProductId,
+      ...(interpretation.quantity !== undefined && interpretation.quantity !== null && { quantity: interpretation.quantity }),
+      scenarios: scenariosInput
+    };
+
+    const calcEvent = { body: JSON.stringify(comparisonBody) };
+    const calcContext = { awsRequestId: requestId };
+
+    let calcResponse;
+    try {
+      calcResponse = await calculateMargin(calcEvent, calcContext);
+    } catch (err) {
+      logError(err, 'interpretScenarioHandler', requestId, 'comparison_calculation_failed');
+      return response(500, {
+        error: true,
+        code: 'CALCULATION_ERROR',
+        message: 'An error occurred during comparison calculation. Please try again later.'
+      });
+    }
+
+    if (calcResponse.statusCode !== 200) {
+      return response(calcResponse.statusCode, JSON.parse(calcResponse.body));
+    }
+
+    const comparisonResult = JSON.parse(calcResponse.body); // { scenarios: [...] }
+
+    // Call explainComparison — optional, failure is non-fatal
+    let comparisonExplanation = null;
+    try {
+      comparisonExplanation = await explainComparison(bedrockClient, comparisonResult.scenarios, {
+        requestId,
+        config
+      });
+    } catch (err) {
+      logWarn(
+        'interpretScenarioHandler',
+        'explain_comparison_failed',
+        requestId,
+        (err && err.code) || 'EXPLAIN_ERROR'
+      );
+      // Graceful degradation: return results without explanation
+      comparisonExplanation = { explanation: null, recommendation: null, winner: null };
+    }
+
+    logInfo('interpretScenarioHandler', 'comparison_complete', requestId, {
+      scenarioCount: comparisonResult.scenarios.length,
+      hasExplanation: comparisonExplanation && comparisonExplanation.explanation !== null
+    });
+
+    return response(200, {
+      intent: 'compare_scenarios',
+      ...comparisonResult,
+      ...comparisonExplanation
+    });
+  }
 
   // ── 7. Legacy intent/confidence check (guards non-v2 Bedrock responses) ──
   // If the response came from an older Bedrock schema that still has

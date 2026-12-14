@@ -26,6 +26,7 @@ const {
   CONFIDENCE_THRESHOLD,
   INTERPRET_QUERY_SYSTEM_PROMPT,
   EXPLAIN_RESULT_SYSTEM_PROMPT,
+  COMPARE_SCENARIOS_SYSTEM_PROMPT,
   PROMPT_VERSION
 } = require('./prompts');
 
@@ -590,6 +591,115 @@ async function explainResult(client, result, options = {}) {
 }
 
 /**
+ * Validate comparison response schema
+ *
+ * Required fields:
+ * - explanation: non-empty string
+ * - recommendation: non-empty string
+ * - winner: string or null (not undefined — explicitly null means tie)
+ *
+ * Requirements: 4.2, 6.1
+ *
+ * @param {object} response - Response object to validate
+ * @returns {object} Validated response (throws if invalid)
+ */
+function validateComparisonResponse(response) {
+  const errors = [];
+
+  // Validate explanation is a non-empty string
+  if (typeof response.explanation !== 'string' || response.explanation.trim() === '') {
+    errors.push('explanation must be a non-empty string');
+  }
+
+  // Validate recommendation is a non-empty string
+  if (typeof response.recommendation !== 'string' || response.recommendation.trim() === '') {
+    errors.push('recommendation must be a non-empty string');
+  }
+
+  // Validate winner: must be explicitly present (not undefined), and must be string or null
+  if (!Object.prototype.hasOwnProperty.call(response, 'winner')) {
+    errors.push('winner must be present (string or null)');
+  } else if (response.winner !== null && typeof response.winner !== 'string') {
+    errors.push('winner must be a string or null');
+  }
+
+  if (errors.length > 0) {
+    const error = new Error(`Invalid comparison response schema: ${errors.join('; ')}`);
+    error.code = 'INVALID_RESPONSE_SCHEMA';
+    error.errors = errors;
+    throw error;
+  }
+
+  return response;
+}
+
+/**
+ * Generate natural language comparison of multiple pricing scenarios
+ *
+ * Uses Bedrock to compare an array of Result_Contracts and identify the
+ * scenario with the best margin. Does NOT modify or recalculate any values.
+ *
+ * Uses the same 3-retry / 30 s timeout path as explainResult.
+ *
+ * @param {object} client - Bedrock client instance
+ * @param {Array<object>} scenarios - Array of Result_Contracts (at least two)
+ * @param {object} options - Options object
+ * @param {string} options.requestId - Request ID for tracing
+ * @param {object} options.config - Configuration object with bedrockModelId, etc.
+ * @returns {Promise<object>} Comparison result with explanation, recommendation, winner
+ * @throws {Error} With appropriate error code if input is invalid or Bedrock fails
+ *
+ * Requirements: 4.2, 6.1
+ */
+async function explainComparison(client, scenarios, options = {}) {
+  const { requestId = 'unknown', config = {} } = options;
+
+  // Validate input
+  if (!Array.isArray(scenarios) || scenarios.length < 2) {
+    const error = new Error('scenarios must be an array with at least two entries');
+    error.code = 'INVALID_INPUT';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (!client) {
+    const error = new Error('Bedrock client is required');
+    error.code = 'INVALID_INPUT';
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const modelId = config.bedrockModelId || 'anthropic.claude-3-haiku-20240307-v1:0';
+  const systemPrompt = COMPARE_SCENARIOS_SYSTEM_PROMPT;
+  const userMessage = `Compare these pricing scenarios:\n\n${JSON.stringify(scenarios, null, 2)}`;
+
+  try {
+    // Call Bedrock with same retry/timeout path as explainResult
+    const responseText = await callBedrock(
+      client,
+      modelId,
+      systemPrompt,
+      userMessage,
+      requestId,
+      config
+    );
+
+    // Parse JSON response
+    const responseData = parseJSONResponse(responseText);
+
+    // Validate schema
+    return validateComparisonResponse(responseData);
+  } catch (error) {
+    // Re-throw with consistent error format
+    if (!error.code) {
+      error.code = 'EXPLAIN_COMPARISON_ERROR';
+      error.statusCode = error.statusCode || 500;
+    }
+    throw error;
+  }
+}
+
+/**
  * Log performance metrics to CloudWatch
  * 
  * Logs metrics such as latency, token usage, retry attempts, and status.
@@ -646,8 +756,10 @@ module.exports = {
   callBedrock,
   interpretQuery,
   explainResult,
+  explainComparison,
   validateInterpretQueryResponse,
   validateExplainResultResponse,
+  validateComparisonResponse,
   parseJSONResponse,
   logPerformanceMetric,
   EXPECTED_INTERPRET_KEYS,

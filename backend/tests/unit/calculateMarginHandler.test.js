@@ -470,7 +470,167 @@ describe('calculateMarginHandler', () => {
     });
   });
 
-  // ── 11. DynamoDB errors → 500 ────────────────────────────────────────────
+  // ── 11. Comparison mode (Req-4 AC-1, AC-4, AC-5) ────────────────────────
+
+  describe('200 OK — comparison mode (scenarios array)', () => {
+    it('returns a scenarios array with one Result_Contract per scenario', async () => {
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 20 },
+            { promotionType: '2x1' }
+          ]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(200);
+      const body = JSON.parse(result.body);
+      expect(Array.isArray(body.scenarios)).toBe(true);
+      expect(body.scenarios).toHaveLength(2);
+    });
+
+    it('each scenario element is a valid Result_Contract', async () => {
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 10 },
+            { promotionType: 'simple_discount', discountPercent: 30 }
+          ]
+        }),
+        mockContext
+      );
+
+      const { scenarios } = JSON.parse(result.body);
+      for (const s of scenarios) {
+        expect(s.base).toBeDefined();
+        expect(s.scenario).toBeDefined();
+        expect(s.classification).toBeDefined();
+        expect(s.delta).toBeDefined();
+        expect(s.formulaVersion).toBeDefined();
+        expect(s.timestamp).toBeDefined();
+      }
+    });
+
+    it('single-scenario response contract is unchanged (no scenarios key)', async () => {
+      const result = await handler(
+        makeEvent({ productId: 'cafe_mediano', discountPercent: 20 }),
+        mockContext
+      );
+
+      const body = JSON.parse(result.body);
+      expect(body.scenarios).toBeUndefined();
+      expect(body.base).toBeDefined();
+      expect(body.scenario).toBeDefined();
+    });
+
+    it('top-level promotionType is ignored when scenarios array is present', async () => {
+      // top-level has discountPercent 50, but scenarios override with 10 and 20
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          discountPercent: 50,
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 10 },
+            { promotionType: 'simple_discount', discountPercent: 20 }
+          ]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(200);
+      const { scenarios } = JSON.parse(result.body);
+      // scenario[0] price should be 2500*(1-0.10)=2250, not 2500*(1-0.50)=1250
+      expect(Number(scenarios[0].scenario.price)).toBeCloseTo(2250, 0);
+      expect(Number(scenarios[1].scenario.price)).toBeCloseTo(2000, 0);
+    });
+
+    it('base.price is consistent across all scenarios (same product)', async () => {
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 10 },
+            { promotionType: 'simple_discount', discountPercent: 30 }
+          ]
+        }),
+        mockContext
+      );
+
+      const { scenarios } = JSON.parse(result.body);
+      expect(scenarios[0].base.price).toBe(scenarios[1].base.price);
+    });
+
+    it('returns 400 when a scenario has invalid discountPercent', async () => {
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 20 },
+            { promotionType: 'simple_discount', discountPercent: 150 }
+          ]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(400);
+      const body = JSON.parse(result.body);
+      expect(body.scenarioIndex).toBe(1);
+    });
+
+    it('returns 400 (not partial) when one scenario fails calculation', async () => {
+      // target_margin without targetMarginPercent will fail inside runSingleScenario
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 10 },
+            { promotionType: 'target_margin' }  // missing targetMarginPercent
+          ]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(400);
+      const body = JSON.parse(result.body);
+      // No partial results — scenarios key must not be present
+      expect(body.scenarios).toBeUndefined();
+    });
+
+    it('handles a single-element scenarios array', async () => {
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          scenarios: [{ promotionType: 'simple_discount', discountPercent: 15 }]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(200);
+      const body = JSON.parse(result.body);
+      expect(body.scenarios).toHaveLength(1);
+    });
+
+    it('passes quantity from top-level body to each scenario', async () => {
+      // quantity in body should be forwarded; validation should still pass
+      const result = await handler(
+        makeEvent({
+          productId: 'cafe_mediano',
+          quantity: 30,
+          scenarios: [
+            { promotionType: 'simple_discount', discountPercent: 10 }
+          ]
+        }),
+        mockContext
+      );
+
+      expect(result.statusCode).toBe(200);
+    });
+  });
+
+  // ── 12. DynamoDB errors → 500 ────────────────────────────────────────────
 
   describe('500 Internal Server Error', () => {
     it('returns 500 for unexpected DynamoDB errors', async () => {
